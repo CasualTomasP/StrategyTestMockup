@@ -1,0 +1,54 @@
+{% extends "shell.html" %}
+{% block title %}Robustness{% endblock %}
+{% block body %}
+<aside class="side">
+  <div><label class="lbl" for="rs">Strategy</label><select id="rs" class="fld"></select></div>
+  <div><label class="lbl" for="setup">Tested setup</label><select id="setup" class="fld"></select>
+    <div class="sub" id="setup-info" aria-live="polite" hidden><span></span> <button type="button" class="linkbtn" id="setup-view" aria-expanded="false" aria-controls="setup-list">View</button></div>
+    <div class="sub mono" id="setup-list" hidden></div></div>
+  <div class="grid2">
+    <div><label class="lbl" for="univ">Markets</label><input id="univ" class="fld num" value="50" inputmode="numeric"></div>
+    <div><label class="lbl" for="rp">Preset</label><select id="rp" class="fld"></select></div>
+  </div>
+  <button class="btn2" type="button" id="batch-btn" aria-pressed="false" style="height:36px;flex:none;font-size:13px;text-align:left">Batch results</button>
+  <div><label class="lbl" for="rprof">Risk profile</label><select id="rprof" class="fld"></select></div>
+  <label class="chk" hidden for="intrabar" title="Decide on the forming bar, sub-bar by sub-bar"><input id="intrabar" type="checkbox">Intrabar decisions (forming bar)</label>
+  <div class="sub" id="tick-reason" aria-live="polite" hidden></div>
+  <div id="dmode-box" hidden><label class="lbl" for="dmode">Decision mode</label><select id="dmode" class="fld"><option value="per_second">per_second</option><option value="fast">fast</option></select>
+    <div class="sub">fast = every price change. Differs only on dates with tick data.</div></div>
+  <div class="divider"></div>
+  <div class="section-title" data-tip="Each test tries to break the strategy in another way. Tick the ones to run.">Tests</div>
+  <div id="tests" style="display:flex;flex-direction:column;gap:12px"></div>
+  <div class="divider"></div>
+  <div class="section-title" data-tip="Locked markets, never used for tuning. Open them once, at the very end.">Holdout vault</div>
+  <div class="sub" id="vault-info">–</div>
+  <button class="btn2" type="button" id="vault">Final verdict on vault</button>
+  <div class="sub" id="attempts"></div>
+  <div class="side-foot">
+    <div class="progress-box" id="prog" hidden><div class="progress" role="progressbar" aria-label="Robustness progress"><div></div></div><span id="prog-msg" aria-live="polite"></span></div>
+    <button class="btn" type="button" id="run">Run tests</button>
+    <button class="btn2" type="button" id="cancel" style="height:36px" hidden>Cancel</button>
+  </div>
+</aside>
+<main class="main">
+  <div class="verdict" id="verdict"><div><div style="font-size:11px;color:var(--muted)">Verdict</div><div class="v" id="v">–</div></div>
+    <div class="reason"><div id="reason">Pick a strategy and run the tests.</div><div class="sub" id="tested"></div></div><div class="counts num" id="counts"></div></div>
+  <section class="card" id="mv-card" hidden></section>
+  <section class="card"><div class="between"><div class="section-title" data-tip="One line per test, with what it measured.">Scorecard</div><span class="sub" id="rb-meta"></span></div>
+    <div class="scroll-x"><table><thead><tr><th>Test</th><th>Result</th><th>Status</th></tr></thead><tbody id="score"></tbody></table></div></section>
+  <section class="card" id="adv-card" hidden><div class="section-title">Adversarial search · worst realistic markets</div>
+    <div class="scroll-x"><table><thead><tr><th>Market</th><th>CAGR</th><th>Max DD</th><th></th></tr></thead><tbody id="adv"></tbody></table></div></section>
+  <section class="card" id="vault-card" hidden><div class="section-title">Holdout vault</div><div id="vault-result"></div></section>
+  <div id="batch-view" hidden style="display:flex;flex-direction:column;gap:14px">
+    <div id="bt-pick"><label class="lbl" for="bt-sel">Batch</label><select id="bt-sel" class="fld" style="width:240px"></select></div>
+    <div class="sub" id="bt-line"></div>
+    <section class="card"><div class="sub" id="bt-state" aria-live="polite"></div>
+      <div class="scroll-x scroll-y" id="bt-box" style="max-height:520px"><table><thead id="bt-head"><tr>
+        <th><button type="button" data-sort="strategy">Strategy</button></th><th><button type="button" data-sort="parameters">Parameters</button></th>
+        <th><button type="button" data-sort="trades">Trades</button></th><th><button type="button" data-sort="dev_cagr">Dev CAGR</button></th>
+        <th><button type="button" data-sort="dev_dd">Dev max DD</button></th><th><button type="button" data-sort="hold_cagr">Holdout CAGR</button></th>
+        <th><button type="button" data-sort="hold_dd">Holdout max DD</button></th></tr></thead><tbody id="bt-rows"></tbody></table></div></section>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}<script src="/static/js/robustness.js"></script>{% endblock %}

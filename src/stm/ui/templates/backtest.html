@@ -1,0 +1,79 @@
+{% extends "shell.html" %}
+{% block title %}Backtest{% endblock %}
+{% block status %}<span class="num" id="run-info" aria-live="polite"></span>{% endblock %}
+{% block body %}
+<div class="bench">
+  <header class="topbar">
+    <h1>Backtest</h1>
+    <label class="sub" for="rprof">Risk profile</label><select id="rprof" class="fld" style="width:180px"></select>
+    <a class="linkbtn" id="risk-link" href="/robustness/risk"></a>
+    <span class="grow1"></span>
+    <button class="btn2" type="button" id="reset">Reset</button>
+    <button class="btn2" type="button" id="pin">Pin</button>
+    <button class="btn2" type="button" id="twin" disabled title="Run first to save this setup">Random twin</button>
+    <button class="btn2" type="button" id="to-robust" disabled title="Run first to save this setup">Test robustness</button>
+    <button class="btn2" type="button" id="cancel-run" hidden>Cancel</button>
+    <button class="btn" type="button" id="run" style="min-width:110px">Run backtest</button>
+  </header>
+  <div class="progress" id="run-prog" role="progressbar" aria-label="Backtest progress" hidden><div></div></div>
+  <div class="work">
+<aside class="side setup" aria-label="Setup">
+  <div><label class="lbl" for="mkt">Market</label><select id="mkt" class="fld"></select></div>
+  <div><label class="lbl" for="strat">Strategy</label><select id="strat" class="fld"></select></div>
+  <div><div class="ctl-head"><label class="lbl" for="pre">Param preset</label><span class="modified" id="pre-mod" hidden>modified · <button class="linkbtn" id="save-preset" type="button">save as preset</button></span></div>
+    <select id="pre" class="fld"></select></div>
+  <div><div style="display:flex;flex-direction:column;gap:6px">
+    <div class="seg-line"><label class="lbl" for="from">From</label><input id="from" type="date" class="fld"></div>
+    <div class="seg-line"><label class="lbl" for="to">To</label><input id="to" type="date" class="fld"></div>
+  </div><div class="sub neg" id="date-err" role="alert" hidden>From must be before To</div></div>
+  <details class="sec" id="sec-params" open>
+    <summary><span id="params-title">Parameters</span></summary>
+    <div id="params"></div>
+  </details>
+  <details class="sec" id="sec-exec">
+    <summary><span>Execution</span></summary>
+    <div>
+  <label class="chk" hidden for="intrabar" title="Decide on the forming bar, sub-bar by sub-bar (as a live bot does)"><input id="intrabar" type="checkbox">Intrabar decisions (forming bar)</label>
+  <div class="sub" id="tick-reason" aria-live="polite" hidden></div>
+  <div id="dmode-box" hidden><label class="lbl" for="dmode">Decision mode</label><select id="dmode" class="fld"><option value="per_second">per_second</option><option value="fast">fast</option></select>
+    <div class="sub">fast = every price change. Differs only on dates with tick data.</div></div>
+    </div>
+  </details>
+  <label class="chk" for="live"><input id="live" type="checkbox" checked>Live re-run on change</label>
+</aside>
+<main class="results" id="results">
+  <div class="figs" id="figs" role="group" aria-label="Results"></div>
+  <section class="card" id="twin-card" aria-live="polite" hidden></section>
+  <section class="eq" id="eq-card">
+    <div class="between"><div class="row"><h2>Equity</h2><span class="sub warn" id="stopped"></span></div>
+      <div class="legend"><span><span class="line-sw" style="background:#60a5fa"></span>Strategy</span><span><span class="line-sw" style="background:#71717a"></span>Chart</span><span id="pin-legend" hidden><span class="line-sw" style="background:#a78bfa"></span>Pinned</span></div></div>
+    <div id="equity"><div class="empty">Pick a market and a strategy, then run the backtest.</div></div>
+  </section>
+  <section class="eq" id="trade-card" aria-label="Trade" hidden>
+    <div class="between"><div class="row"><h2 id="tv-title"></h2><span class="sub" id="tv-line" aria-live="polite"></span></div>
+      <div class="row tv-tools"><button class="zbtn" type="button" id="tv-out" aria-label="Zoom out">−</button><button class="zbtn" type="button" id="tv-in" aria-label="Zoom in">+</button><button class="zbtn" type="button" id="tv-reset">Reset zoom</button>
+        <button class="zbtn" type="button" id="tv-prev">Previous</button><button class="zbtn" type="button" id="tv-next">Next</button><button class="zbtn" type="button" id="tv-back">Back to equity</button></div></div>
+    <div id="tv-chart"></div>
+  </section>
+  <div class="bottom" id="bottom">
+    <section class="btrades"><div class="between"><h2>Trades</h2><span class="sub" id="trades-n"></span></div>
+      <div class="scroll-x"><table><thead id="trades-head"><tr><th><button type="button" data-sort="entry_time">Entry</button></th><th><button type="button" data-sort="when">Entry day</button></th><th><button type="button" data-sort="symbol">Symbol</button></th><th><button type="button" data-sort="side">Side</button></th><th><button type="button" data-sort="true_regime">Calculated regime</button></th><th><button type="button" data-sort="r">R</button></th><th><button type="button" data-sort="pnl">P&amp;L</button></th><th><button type="button" data-sort="mae_r">MAE R</button></th><th><button type="button" data-sort="mfe_r">MFE R</button></th><th><button type="button" data-sort="exit_reason">Exit reason</button></th></tr></thead><tbody id="trades"></tbody></table></div></section>
+    <section class="tchat" aria-label="Chat about this trade">
+      <form id="chat-form"><label for="chat-note">Chat about this trade</label>
+        <input class="fld" id="chat-note" maxlength="2000" autocomplete="off" disabled placeholder="Pick a trade first">
+        <button class="btn" type="submit" id="chat-send" disabled>Start chat</button></form>
+      <div id="chat-state" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+<aside class="about" aria-label="About this figure">
+  <div id="about"><div class="empty">Results are explained here.</div></div>
+  <div id="run-facts">
+    <div class="facts" id="riskstrip"></div>
+    <div class="facts" id="edgestrip" hidden></div>
+  </div>
+</aside>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/draw.js"></script><script src="/static/js/tradeview.js"></script><script src="/static/js/backtest.js"></script>{% endblock %}

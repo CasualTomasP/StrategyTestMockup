@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://strategytestmockup.local/schema/stm.bundle.v1.json",
+  "title": "StrategyTestMockUp strategy bundle (.stm.json)",
+  "type": "object",
+  "required": [
+    "format",
+    "format_version",
+    "created",
+    "app",
+    "strategy",
+    "params",
+    "hashes",
+    "files"
+  ],
+  "properties": {
+    "format": {
+      "const": "stm.bundle"
+    },
+    "format_version": {
+      "const": 1
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "app": {
+      "type": "string"
+    },
+    "strategy": {
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "frozen_as",
+        "kind",
+        "entry_file"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "version": {
+          "type": "string"
+        },
+        "frozen_as": {
+          "type": "string"
+        },
+        "preset": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "python",
+            "yaml"
+          ]
+        },
+        "family": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "library": {
+          "type": "boolean"
+        },
+        "class_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entry_file": {
+          "enum": [
+            "strategy.py",
+            "strategy.yaml"
+          ]
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "required": [
+        "spec",
+        "values",
+        "constraints"
+      ],
+      "properties": {
+        "spec": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "type",
+              "default"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "int",
+                  "float",
+                  "bool",
+                  "choice"
+                ]
+              },
+              "default": {},
+              "min": {},
+              "max": {},
+              "step": {},
+              "options": {
+                "type": "array"
+              },
+              "label": {
+                "type": "string"
+              },
+              "help": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "values": {
+          "type": "object"
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "risk": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "object"
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
+    "robustness": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "verdict": {
+          "type": "object"
+        },
+        "scorecard": {
+          "type": "array"
+        }
+      }
+    },
+    "run_log": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "reproduce": {
+      "type": "object",
+      "required": [
+        "market",
+        "expected"
+      ],
+      "properties": {
+        "market": {
+          "type": "object"
+        },
+        "market_id": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "capital": {
+          "type": "number"
+        },
+        "expected": {
+          "type": "object",
+          "required": [
+            "end_equity",
+            "trades"
+          ]
+        }
+      }
+    },
+    "runtime_version": {
+      "type": "integer"
+    },
+    "timeframe": {
+      "type": "string"
+    },
+    "periods_per_year": {
+      "type": "number"
+    },
+    "market": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "type": "object",
+          "required": [
+            "id",
+            "close_min"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "tz": {
+              "type": "string"
+            },
+            "shift_hours": {
+              "type": "integer"
+            },
+            "close_min": {
+              "type": "number"
+            },
+            "days_per_year": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "hashes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "integrity": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

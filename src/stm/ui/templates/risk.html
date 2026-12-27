@@ -1,0 +1,29 @@
+{% extends "shell.html" %}
+{% block title %}Risk{% endblock %}
+{% block body %}
+<div class="bench">
+  <header class="topbar">
+    <h1>Risk</h1>
+    <div class="row seg bar" id="builtin" role="radiogroup" aria-label="Risk profile"></div>
+    <select id="mine" class="fld" aria-label="My risk profiles" style="width:130px" hidden></select>
+    <span class="num sub" id="subtitle" aria-live="polite"></span>
+    <span class="grow1"></span>
+    <button class="btn2" type="button" id="new">New</button>
+    <button class="btn2" type="button" id="dup">Duplicate</button>
+    <button class="btn2" type="button" id="reset">Reset</button>
+    <button class="btn2" type="button" id="save">Save</button>
+    <button class="btn" type="button" id="apply">Run backtest</button>
+  </header>
+  <main class="work">
+    <div class="col grow1">
+      <div class="rgrid" id="rules"></div>
+      <section class="dock" aria-label="Details">
+        <div class="docktabs" id="tabs" role="group" aria-label="Details"></div>
+        <div class="dockbody" id="dock"></div>
+      </section>
+    </div>
+    <aside class="rpanel" id="draws" aria-label="What the rules do"></aside>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/draw.js"></script><script src="/static/js/riskdraw.js"></script><script src="/static/js/risk.js"></script>{% endblock %}

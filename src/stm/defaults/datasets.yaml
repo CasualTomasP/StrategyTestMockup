@@ -1,0 +1,226 @@
+# Real market data: the symbols `stm data fetch` can download and the "real data" presets built from them.
+# To add a symbol, add a line under `symbols` (and to a preset's list). No code change is needed.
+# source: alpaca (US, SIP feed) or histdata (the fx pairs, files from histdata.com)
+# vendor: the symbol at the source.
+
+symbols:
+  SPY:    {source: alpaca,   vendor: SPY,    session: us,    name: "S&P 500 ETF"}   # benchmark only, not tradeable
+  AAPL:   {source: alpaca, vendor: AAPL,   session: us}
+  MSFT:   {source: alpaca, vendor: MSFT,   session: us}
+  NVDA:   {source: alpaca, vendor: NVDA,   session: us}
+  GOOGL:  {source: alpaca, vendor: GOOGL,  session: us}
+  AMZN:   {source: alpaca, vendor: AMZN,   session: us}
+  META:   {source: alpaca, vendor: META,   session: us}
+  AVGO:   {source: alpaca, vendor: AVGO,   session: us}
+  TSLA:   {source: alpaca, vendor: TSLA,   session: us}
+  BRK.B:  {source: alpaca, vendor: BRK.B,  session: us}
+  JPM:    {source: alpaca, vendor: JPM,    session: us}
+  LLY:    {source: alpaca, vendor: LLY,    session: us}
+  V:      {source: alpaca, vendor: V,      session: us}
+  MA:     {source: alpaca, vendor: MA,     session: us}
+  WMT:    {source: alpaca, vendor: WMT,    session: us}
+  XOM:    {source: alpaca, vendor: XOM,    session: us}
+  ORCL:   {source: alpaca, vendor: ORCL,   session: us}
+  COST:   {source: alpaca, vendor: COST,   session: us}
+  NFLX:   {source: alpaca, vendor: NFLX,   session: us}
+  JNJ:    {source: alpaca, vendor: JNJ,    session: us}
+  HD:     {source: alpaca, vendor: HD,     session: us}
+
+# calibration universe (dev only, no preset): 2016 sector/size picks for `scripts/others/realism_bands.py --broad`; end a=acquired b=failed
+# never build a market from these: one early-ending symbol would truncate it
+  INTC:   {source: alpaca, vendor: INTC, session: us, calib: {sector: tech, cap: L, end: ""}}
+  CSCO:   {source: alpaca, vendor: CSCO, session: us, calib: {sector: tech, cap: L, end: ""}}
+  IBM:    {source: alpaca, vendor: IBM, session: us, calib: {sector: tech, cap: L, end: ""}}
+  QCOM:   {source: alpaca, vendor: QCOM, session: us, calib: {sector: tech, cap: L, end: ""}}
+  TXN:    {source: alpaca, vendor: TXN, session: us, calib: {sector: tech, cap: L, end: ""}}
+  HPQ:    {source: alpaca, vendor: HPQ, session: us, calib: {sector: tech, cap: L, end: ""}}
+  AMD:    {source: alpaca, vendor: AMD, session: us, calib: {sector: tech, cap: M, end: ""}}
+  MU:     {source: alpaca, vendor: MU, session: us, calib: {sector: tech, cap: M, end: ""}}
+  WDC:    {source: alpaca, vendor: WDC, session: us, calib: {sector: tech, cap: M, end: ""}}
+  STX:    {source: alpaca, vendor: STX, session: us, calib: {sector: tech, cap: M, end: ""}}
+  XRX:    {source: alpaca, vendor: XRX, session: us, calib: {sector: tech, cap: M, end: ""}}
+  NTAP:   {source: alpaca, vendor: NTAP, session: us, calib: {sector: tech, cap: M, end: ""}}
+  FFIV:   {source: alpaca, vendor: FFIV, session: us, calib: {sector: tech, cap: M, end: ""}}
+  AKAM:   {source: alpaca, vendor: AKAM, session: us, calib: {sector: tech, cap: M, end: ""}}
+  JNPR:   {source: alpaca, vendor: JNPR, session: us, calib: {sector: tech, cap: M, end: "a"}}
+  XLNX:   {source: alpaca, vendor: XLNX, session: us, calib: {sector: tech, cap: M, end: "a"}}
+  CTXS:   {source: alpaca, vendor: CTXS, session: us, calib: {sector: tech, cap: M, end: "a"}}
+  VMW:    {source: alpaca, vendor: VMW, session: us, calib: {sector: tech, cap: M, end: "a"}}
+  GPRO:   {source: alpaca, vendor: GPRO, session: us, calib: {sector: tech, cap: S, end: ""}}
+  GRPN:   {source: alpaca, vendor: GRPN, session: us, calib: {sector: tech, cap: S, end: ""}}
+  CRUS:   {source: alpaca, vendor: CRUS, session: us, calib: {sector: tech, cap: S, end: ""}}
+  TWTR:   {source: alpaca, vendor: TWTR, session: us, calib: {sector: tech, cap: S, end: "a"}}
+  ZNGA:   {source: alpaca, vendor: ZNGA, session: us, calib: {sector: tech, cap: S, end: "a"}}
+  FIT:    {source: alpaca, vendor: FIT, session: us, calib: {sector: tech, cap: S, end: "a"}}
+  P:      {source: alpaca, vendor: P, session: us, calib: {sector: tech, cap: S, end: "a"}}
+  T:      {source: alpaca, vendor: T, session: us, calib: {sector: comm, cap: L, end: ""}}
+  VZ:     {source: alpaca, vendor: VZ, session: us, calib: {sector: comm, cap: L, end: ""}}
+  DIS:    {source: alpaca, vendor: DIS, session: us, calib: {sector: comm, cap: L, end: ""}}
+  CMCSA:  {source: alpaca, vendor: CMCSA, session: us, calib: {sector: comm, cap: L, end: ""}}
+  LUMN:   {source: alpaca, vendor: LUMN, session: us, calib: {sector: comm, cap: M, end: ""}}
+  AMC:    {source: alpaca, vendor: AMC, session: us, calib: {sector: comm, cap: M, end: ""}}
+  DISH:   {source: alpaca, vendor: DISH, session: us, calib: {sector: comm, cap: M, end: "a"}}
+  FTR:    {source: alpaca, vendor: FTR, session: us, calib: {sector: comm, cap: M, end: "b"}}
+  MCD:    {source: alpaca, vendor: MCD, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  NKE:    {source: alpaca, vendor: NKE, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  SBUX:   {source: alpaca, vendor: SBUX, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  KO:     {source: alpaca, vendor: KO, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  PG:     {source: alpaca, vendor: PG, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  PM:     {source: alpaca, vendor: PM, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  MO:     {source: alpaca, vendor: MO, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  LOW:    {source: alpaca, vendor: LOW, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  F:      {source: alpaca, vendor: F, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  GM:     {source: alpaca, vendor: GM, session: us, calib: {sector: consumer, cap: L, end: ""}}
+  M:      {source: alpaca, vendor: M, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  KSS:    {source: alpaca, vendor: KSS, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  GAP:    {source: alpaca, vendor: GAP, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  TPR:    {source: alpaca, vendor: TPR, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  RL:     {source: alpaca, vendor: RL, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  BBY:    {source: alpaca, vendor: BBY, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  ULTA:   {source: alpaca, vendor: ULTA, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  DKS:    {source: alpaca, vendor: DKS, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  HBI:    {source: alpaca, vendor: HBI, session: us, calib: {sector: consumer, cap: M, end: "a"}}
+  UAA:    {source: alpaca, vendor: UAA, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  VFC:    {source: alpaca, vendor: VFC, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  MAT:    {source: alpaca, vendor: MAT, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  HAS:    {source: alpaca, vendor: HAS, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  NWL:    {source: alpaca, vendor: NWL, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  KHC:    {source: alpaca, vendor: KHC, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  CPB:    {source: alpaca, vendor: CPB, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  CAG:    {source: alpaca, vendor: CAG, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  HOG:    {source: alpaca, vendor: HOG, session: us, calib: {sector: consumer, cap: M, end: ""}}
+  JWN:    {source: alpaca, vendor: JWN, session: us, calib: {sector: consumer, cap: M, end: "a"}}
+  FL:     {source: alpaca, vendor: FL, session: us, calib: {sector: consumer, cap: M, end: "a"}}
+  K:      {source: alpaca, vendor: K, session: us, calib: {sector: consumer, cap: M, end: "a"}}
+  WBA:    {source: alpaca, vendor: WBA, session: us, calib: {sector: consumer, cap: M, end: "a"}}
+  GME:    {source: alpaca, vendor: GME, session: us, calib: {sector: consumer, cap: S, end: ""}}
+  SIG:    {source: alpaca, vendor: SIG, session: us, calib: {sector: consumer, cap: S, end: ""}}
+  URBN:   {source: alpaca, vendor: URBN, session: us, calib: {sector: consumer, cap: S, end: ""}}
+  GES:    {source: alpaca, vendor: GES, session: us, calib: {sector: consumer, cap: S, end: "a"}}
+  FOSL:   {source: alpaca, vendor: FOSL, session: us, calib: {sector: consumer, cap: S, end: ""}}
+  DDS:    {source: alpaca, vendor: DDS, session: us, calib: {sector: consumer, cap: S, end: ""}}
+  CAL:    {source: alpaca, vendor: CAL, session: us, calib: {sector: consumer, cap: S, end: ""}}
+  BBBY:   {source: alpaca, vendor: BBBY, session: us, calib: {sector: consumer, cap: S, end: "b"}}
+  BIG:    {source: alpaca, vendor: BIG, session: us, calib: {sector: consumer, cap: S, end: "b"}}
+  EXPR:   {source: alpaca, vendor: EXPR, session: us, calib: {sector: consumer, cap: S, end: "b"}}
+  TUP:    {source: alpaca, vendor: TUP, session: us, calib: {sector: consumer, cap: S, end: "b"}}
+  JCP:    {source: alpaca, vendor: JCP, session: us, calib: {sector: consumer, cap: S, end: "b"}}
+  PFE:    {source: alpaca, vendor: PFE, session: us, calib: {sector: health, cap: L, end: ""}}
+  MRK:    {source: alpaca, vendor: MRK, session: us, calib: {sector: health, cap: L, end: ""}}
+  UNH:    {source: alpaca, vendor: UNH, session: us, calib: {sector: health, cap: L, end: ""}}
+  AMGN:   {source: alpaca, vendor: AMGN, session: us, calib: {sector: health, cap: L, end: ""}}
+  GILD:   {source: alpaca, vendor: GILD, session: us, calib: {sector: health, cap: L, end: ""}}
+  BMY:    {source: alpaca, vendor: BMY, session: us, calib: {sector: health, cap: L, end: ""}}
+  ABBV:   {source: alpaca, vendor: ABBV, session: us, calib: {sector: health, cap: L, end: ""}}
+  MDT:    {source: alpaca, vendor: MDT, session: us, calib: {sector: health, cap: L, end: ""}}
+  BIIB:   {source: alpaca, vendor: BIIB, session: us, calib: {sector: health, cap: L, end: ""}}
+  CVS:    {source: alpaca, vendor: CVS, session: us, calib: {sector: health, cap: L, end: ""}}
+  INCY:   {source: alpaca, vendor: INCY, session: us, calib: {sector: health, cap: M, end: ""}}
+  BHC:    {source: alpaca, vendor: BHC, session: us, calib: {sector: health, cap: M, end: ""}}
+  CELG:   {source: alpaca, vendor: CELG, session: us, calib: {sector: health, cap: M, end: "a"}}
+  ALXN:   {source: alpaca, vendor: ALXN, session: us, calib: {sector: health, cap: M, end: "a"}}
+  MYL:    {source: alpaca, vendor: MYL, session: us, calib: {sector: health, cap: M, end: "a"}}
+  MNK:    {source: alpaca, vendor: MNK, session: us, calib: {sector: health, cap: M, end: "b"}}
+  ENDP:   {source: alpaca, vendor: ENDP, session: us, calib: {sector: health, cap: M, end: "b"}}
+  OPK:    {source: alpaca, vendor: OPK, session: us, calib: {sector: health, cap: S, end: ""}}
+  BAC:    {source: alpaca, vendor: BAC, session: us, calib: {sector: financials, cap: L, end: ""}}
+  C:      {source: alpaca, vendor: C, session: us, calib: {sector: financials, cap: L, end: ""}}
+  WFC:    {source: alpaca, vendor: WFC, session: us, calib: {sector: financials, cap: L, end: ""}}
+  GS:     {source: alpaca, vendor: GS, session: us, calib: {sector: financials, cap: L, end: ""}}
+  MS:     {source: alpaca, vendor: MS, session: us, calib: {sector: financials, cap: L, end: ""}}
+  AIG:    {source: alpaca, vendor: AIG, session: us, calib: {sector: financials, cap: L, end: ""}}
+  MET:    {source: alpaca, vendor: MET, session: us, calib: {sector: financials, cap: L, end: ""}}
+  SCHW:   {source: alpaca, vendor: SCHW, session: us, calib: {sector: financials, cap: L, end: ""}}
+  COF:    {source: alpaca, vendor: COF, session: us, calib: {sector: financials, cap: L, end: ""}}
+  ALLY:   {source: alpaca, vendor: ALLY, session: us, calib: {sector: financials, cap: M, end: ""}}
+  ZION:   {source: alpaca, vendor: ZION, session: us, calib: {sector: financials, cap: M, end: ""}}
+  KEY:    {source: alpaca, vendor: KEY, session: us, calib: {sector: financials, cap: M, end: ""}}
+  LNC:    {source: alpaca, vendor: LNC, session: us, calib: {sector: financials, cap: M, end: ""}}
+  GNW:    {source: alpaca, vendor: GNW, session: us, calib: {sector: financials, cap: M, end: ""}}
+  FLG:    {source: alpaca, vendor: FLG, session: us, calib: {sector: financials, cap: M, end: ""}}
+  SIVB:   {source: alpaca, vendor: SIVB, session: us, calib: {sector: financials, cap: M, end: "b"}}
+  FRC:    {source: alpaca, vendor: FRC, session: us, calib: {sector: financials, cap: M, end: "b"}}
+  PACW:   {source: alpaca, vendor: PACW, session: us, calib: {sector: financials, cap: M, end: "a"}}
+  CVX:    {source: alpaca, vendor: CVX, session: us, calib: {sector: energy, cap: L, end: ""}}
+  SLB:    {source: alpaca, vendor: SLB, session: us, calib: {sector: energy, cap: L, end: ""}}
+  COP:    {source: alpaca, vendor: COP, session: us, calib: {sector: energy, cap: L, end: ""}}
+  OXY:    {source: alpaca, vendor: OXY, session: us, calib: {sector: energy, cap: L, end: ""}}
+  HAL:    {source: alpaca, vendor: HAL, session: us, calib: {sector: energy, cap: M, end: ""}}
+  APA:    {source: alpaca, vendor: APA, session: us, calib: {sector: energy, cap: M, end: ""}}
+  DVN:    {source: alpaca, vendor: DVN, session: us, calib: {sector: energy, cap: M, end: ""}}
+  NOV:    {source: alpaca, vendor: NOV, session: us, calib: {sector: energy, cap: M, end: ""}}
+  RIG:    {source: alpaca, vendor: RIG, session: us, calib: {sector: energy, cap: M, end: ""}}
+  MRO:    {source: alpaca, vendor: MRO, session: us, calib: {sector: energy, cap: M, end: "a"}}
+  HES:    {source: alpaca, vendor: HES, session: us, calib: {sector: energy, cap: M, end: "a"}}
+  SWN:    {source: alpaca, vendor: SWN, session: us, calib: {sector: energy, cap: M, end: "a"}}
+  WLL:    {source: alpaca, vendor: WLL, session: us, calib: {sector: energy, cap: S, end: "b"}}
+  DNR:    {source: alpaca, vendor: DNR, session: us, calib: {sector: energy, cap: S, end: "b"}}
+  GE:     {source: alpaca, vendor: GE, session: us, calib: {sector: industrials, cap: L, end: ""}}
+  BA:     {source: alpaca, vendor: BA, session: us, calib: {sector: industrials, cap: L, end: ""}}
+  MMM:    {source: alpaca, vendor: MMM, session: us, calib: {sector: industrials, cap: L, end: ""}}
+  CAT:    {source: alpaca, vendor: CAT, session: us, calib: {sector: industrials, cap: L, end: ""}}
+  UPS:    {source: alpaca, vendor: UPS, session: us, calib: {sector: industrials, cap: L, end: ""}}
+  FDX:    {source: alpaca, vendor: FDX, session: us, calib: {sector: industrials, cap: L, end: ""}}
+  DE:     {source: alpaca, vendor: DE, session: us, calib: {sector: industrials, cap: L, end: ""}}
+  JCI:    {source: alpaca, vendor: JCI, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  AAL:    {source: alpaca, vendor: AAL, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  UAL:    {source: alpaca, vendor: UAL, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  DAL:    {source: alpaca, vendor: DAL, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  LUV:    {source: alpaca, vendor: LUV, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  CCL:    {source: alpaca, vendor: CCL, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  RCL:    {source: alpaca, vendor: RCL, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  NCLH:   {source: alpaca, vendor: NCLH, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  FCX:    {source: alpaca, vendor: FCX, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  CLF:    {source: alpaca, vendor: CLF, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  AA:     {source: alpaca, vendor: AA, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  MOS:    {source: alpaca, vendor: MOS, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  CF:     {source: alpaca, vendor: CF, session: us, calib: {sector: industrials, cap: M, end: ""}}
+  X:      {source: alpaca, vendor: X, session: us, calib: {sector: industrials, cap: M, end: "a"}}
+  JBLU:   {source: alpaca, vendor: JBLU, session: us, calib: {sector: industrials, cap: S, end: ""}}
+  SAVE:   {source: alpaca, vendor: SAVE, session: us, calib: {sector: industrials, cap: S, end: "b"}}
+  DUK:    {source: alpaca, vendor: DUK, session: us, calib: {sector: utilities_reit, cap: L, end: ""}}
+  SO:     {source: alpaca, vendor: SO, session: us, calib: {sector: utilities_reit, cap: L, end: ""}}
+  NEE:    {source: alpaca, vendor: NEE, session: us, calib: {sector: utilities_reit, cap: L, end: ""}}
+  AES:    {source: alpaca, vendor: AES, session: us, calib: {sector: utilities_reit, cap: M, end: ""}}
+  PCG:    {source: alpaca, vendor: PCG, session: us, calib: {sector: utilities_reit, cap: M, end: ""}}
+  SPG:    {source: alpaca, vendor: SPG, session: us, calib: {sector: utilities_reit, cap: M, end: ""}}
+  VNO:    {source: alpaca, vendor: VNO, session: us, calib: {sector: utilities_reit, cap: M, end: ""}}
+  SLG:    {source: alpaca, vendor: SLG, session: us, calib: {sector: utilities_reit, cap: M, end: ""}}
+  O:      {source: alpaca, vendor: O, session: us, calib: {sector: utilities_reit, cap: M, end: ""}}
+  AMT:    {source: alpaca, vendor: AMT, session: us, calib: {sector: utilities_reit, cap: M, end: ""}}
+  MAC:    {source: alpaca, vendor: MAC, session: us, calib: {sector: utilities_reit, cap: S, end: ""}}
+  EURUSD: {source: histdata, vendor: EURUSD, session: fx, name: "Euro / US dollar"}
+  GBPUSD: {source: histdata, vendor: GBPUSD, session: fx, name: "British pound / US dollar"}
+  USDJPY: {source: histdata, vendor: USDJPY, session: fx, name: "US dollar / Japanese yen"}
+  USDCHF: {source: histdata, vendor: USDCHF, session: fx, name: "US dollar / Swiss franc"}
+  AUDUSD: {source: histdata, vendor: AUDUSD, session: fx, name: "Australian dollar / US dollar"}
+  USDCAD: {source: histdata, vendor: USDCAD, session: fx, name: "US dollar / Canadian dollar"}
+  NZDUSD: {source: histdata, vendor: NZDUSD, session: fx, name: "New Zealand dollar / US dollar"}
+
+# class: asset class; synthetic (optional): the calibrated generator preset of that class (stm data calibrate); group: UI label.
+# One session per preset. `benchmark` becomes the INDEX symbol (the market factor); without it, ctx.index is None.
+presets:
+  real-us-stocks:
+    class: stocks
+    synthetic: realistic
+    group: "Stocks: US"
+    description: "20 large US stocks, SIP, regular hours; INDEX = SPY"
+    session: us
+    benchmark: SPY
+    symbols: [AAPL, MSFT, NVDA, GOOGL, AMZN, META, AVGO, TSLA, BRK.B, JPM, LLY, V, MA, WMT, XOM, ORCL, COST, NFLX, JNJ, HD]
+  real-fx-majors:
+    class: forex
+    synthetic: fx_majors
+    group: "Forex: majors"
+    description: "7 major pairs from HistData, mid bars, fx sessions (Sun 17:00 - Fri 17:00 New York); no index"
+    session: fx
+    symbols: [EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD, USDCAD, NZDUSD]
+  real-us-broad:
+    class: stocks
+    synthetic: realistic
+    group: "Stocks: US broad"
+    description: "The US stocks above plus about 160 more, delisted ones included, missing bars filled; INDEX = SPY"
+    session: us
+    benchmark: SPY
+    broad: true          # symbols: every `calib:` name plus real-us-stocks (filled in when loaded)
+    symbols: []

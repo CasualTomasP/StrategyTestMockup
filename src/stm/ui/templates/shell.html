@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>if (window.chrome && window.chrome.webview) document.documentElement.classList.add("app-window");</script>   <!-- the app window, known before the first paint -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ active_tab }}{% endblock %} · StrategyTestMockUp</title>
+<link rel="icon" type="image/png" href="/static/img/icon.png">
+<link rel="stylesheet" href="/static/css/tokens.css">
+<link rel="stylesheet" href="/static/css/app.css">
+{% block head %}{% endblock %}
+</head>
+<body>
+<div id="titlebar">
+  <img src="/static/img/icon.png" width="16" height="16" alt="" draggable="false"><span>StrategyTestMockUp</span><i></i>
+  <button type="button" data-win="minimize" title="Minimize" aria-label="Minimize"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10"/></svg></button>
+  <button type="button" data-win="toggle_maximize" title="Maximize" aria-label="Maximize"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path class="max" d="M.5.5h9v9h-9z"/><path class="rest" d="M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2"/></svg></button>
+  <button type="button" data-win="close" title="Close" aria-label="Close"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
+  <b data-ht="12"></b><b data-ht="15"></b><b data-ht="10"></b><b data-ht="11"></b><b data-ht="13"></b><b data-ht="14"></b><b data-ht="16"></b><b data-ht="17"></b>
+</div>
+<div class="frame" id="frame" data-screen="{{ screen }}">
+  {% set icons = {
+    "market": "M5 3v14M10 5v10M15 2v12M3.5 6h3v7h-3zM8.5 8h3v4h-3zM13.5 5h3v6h-3z", "strategy": "M7 5l-5 5 5 5M13 5l5 5-5 5",
+    "risk": "M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5z", "backtest": "M2 16l5-6 4 3 7-9",
+    "robustness": "M3 5l2 2 3-4M3 14l2 2 3-4M11 5h7M11 14h7", "runs": "M3 4h14M3 8h14M3 12h14M3 16h14",
+    "setup": "M3 6h7M14 6h3M12 4v4M3 14h3M10 14h7M8 12v4"} %}
+  <nav class="rail" aria-label="Main">
+    {% for key, label, path in tabs %}
+    <a class="tab" href="{{ path }}"{% if label == active_tab %} aria-current="page"{% endif %}><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{ icons[key] }}"/></svg>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="content">
+    <div class="frame-body">
+      {% block body %}{% endblock %}
+    </div>
+    <footer class="status">
+      {% block status %}{% endblock %}
+      <span class="grow1"></span>
+      <button type="button" class="mcp-pill" id="jobs-pill" aria-expanded="false" aria-controls="jobs-pop" hidden><span class="mcp-dot" style="background:var(--accent)"></span><span class="num" id="jobs-text"></span></button>
+      <div class="jobs-pop" id="jobs-pop" hidden></div>
+      <div class="sr-only" id="jobs-live" role="status"></div>
+      <span class="mcp-pill" id="mcp-pill" title="MCP connection (Claude Desktop)."><span class="mcp-dot"></span><span id="mcp-text">MCP not connected</span></span>
+    </footer>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+<script src="/static/js/fit.js"></script>
+<script src="/static/js/titlebar.js"></script>
+<script src="/static/js/api.js"></script>
+<script src="/static/js/select.js"></script>
+<script src="/static/js/svgcharts.js"></script>
+<script src="/static/js/tips.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

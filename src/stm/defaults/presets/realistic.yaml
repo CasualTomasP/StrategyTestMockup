@@ -1,0 +1,296 @@
+name: realistic
+description: Default. Fitted to real US stocks (2016-2024); the INDEX is the size-weighted
+  value of its stocks; every seed draws its own market personality, kind of stocks
+  (mostly giants, normal, weak) and random shocks.
+regimes:
+  bull:
+    drift: 0.2193
+    vol: 0.1315
+    mean_len: 650.0
+    min_len: 20
+    jump_intensity: 0.918
+    jump_mean: -0.0262
+    jump_sd: 0.015
+    mr_strength: 0.0
+  bear:
+    drift: -0.1521
+    vol: 0.2386
+    mean_len: 191.9
+    min_len: 15
+    jump_intensity: 1.343
+    jump_mean: -0.0297
+    jump_sd: 0.0173
+    mr_strength: 0.0
+  range:
+    drift: 0.0
+    vol: 0.1704
+    mean_len: 47.2
+    min_len: 15
+    jump_intensity: 0.739
+    jump_mean: -0.0141
+    jump_sd: 0.0163
+    mr_strength: 4.8
+  crash:
+    drift: -1.6804
+    vol: 0.6034
+    mean_len: 38.2
+    min_len: 3
+    jump_intensity: 9.823
+    jump_mean: -0.0313
+    jump_sd: 0.0327
+    mr_strength: 0.0
+transitions:
+  bull:
+    bear: 5.9
+    range: 2.31
+    crash: 0.46
+  bear:
+    bull: 6.8
+    range: 0.8
+    crash: 4.63
+  range:
+    bull: 2.0
+    bear: 0.8
+    crash: 0.66
+  crash:
+    bull: 0.4
+    bear: 2.0
+    range: 0.6
+start: null
+process:
+  vol_model: garch
+  garch_alpha: 0.13
+  garch_beta: 0.85
+  sv_phi: 0.97
+  sv_eta: 0.12
+  dof: 5.0
+  gap_share: 0.427
+  jumps: true
+  earnings: true
+  earnings_every: 63
+  earnings_sd: 0.0639
+  anchor_halflife: 60.0
+  factor_model: true
+  market_corr:
+  - 0.32
+  - 0.68
+  sector_corr:
+  - 0.141
+  - 0.499
+  sectors: 6
+  regime_deviation: 0.6
+  deviation_len: 40.0
+  index_vol_mult: 1.02
+  vol_mult_range:
+  - 1.2
+  - 2.2
+  drift_mult_range:
+  - 0.7
+  - 1.3
+  price_range:
+  - 229.0
+  - 1050.0
+  volume_range:
+  - 3212000.0
+  - 42958000.0
+  randomize: 1.2
+  shocks: true
+  gap_shock_rate: 0.3
+  gap_shock_mean: -0.02
+  gap_shock_sd: 0.04
+  news_gap_rate: 0.5
+  news_gap_mean: -0.01
+  news_gap_sd: 0.08
+  halt_rate: 0.15
+  halt_days: 0.5
+  liquidity_crunch: true
+  crunch_factor: 0.35
+  crash_corr: 0.9
+  crunch_h: 25.0
+  holidays: true
+  index_drift:
+  - -0.056
+  - 0.044
+  alpha_sd: 0.07
+  reversal:
+  - 0.0
+  - 0.1
+  range_noise: 0.7
+  range_fix: true
+  intraday_vol_curve: true
+  bounce_bps:
+  - 0.5
+  - 2.0
+  vol_log: true
+  corr_stress: 0.5
+  own_garch_alpha: 0.0421
+  own_gap_share: 0.2129
+  intraday_sv:
+  - 240.0
+  - 1.1
+  index_from_stocks: 30
+  stock_mix:
+    kinds:
+    - - 0.2
+      - 0.85
+      - 0.15
+      - 0.0
+    - - 0.6
+      - 0.329
+      - 0.512
+      - 0.159
+    - - 0.2
+      - 0.1
+      - 0.45
+      - 0.45
+    classes:
+      L:
+        drift: 0.1053
+        vol: 0.732
+        volume: 1.896
+        size: 1.248
+      M:
+        drift: -0.0124
+        vol: 1.028
+        volume: 0.899
+        size: -0.222
+      S:
+        drift: -0.1785
+        vol: 1.751
+        volume: 0.373
+        size: -1.876
+    size_sd: 0.607
+    max_weight: 0.15
+  candle_fit:
+    1Day:
+      wick: 1.15
+      wick_sd: 0.1125
+      gap: 0.4375
+      range_sd: 0.35
+      v_ret: 0.1
+      v_range: 0.4
+      v_sd: 0.275
+      v_phi: 0.445
+    1Hour:
+      v_ret: 0.0125
+      v_range: 0.375
+      v_sd: 0.1
+      v_phi: 0.6
+      v_shape: 0.6062
+      v_open: 1.0
+      v_close: 1.375
+      v_day: 0.8
+      sd_v_sd: 0.0
+      sd_v_phi: 0.4125
+      sd_v_range: 0.0
+      sd_v_ret: 0.0
+      sd_v_day: 0.15
+      sd_v_shape: 0.0
+      sd_v_open: 0.0
+      sd_v_close: 0.1
+      wick: 1.2
+      wick_sd: 0.0
+      gap: 1.0
+      range_sd: 0.8
+      sv: 1.5
+      sv_hl: 12.0
+      sd_wick: 0.0
+      sd_range_sd: 0.075
+      sd_gap: 0.0
+      sd_sv: 0.2
+    15Min:
+      v_ret: 0.05
+      v_range: 0.35
+      v_sd: 0.175
+      v_phi: 0.225
+      v_shape: 0.6812
+      v_open: 1.0
+      v_close: 1.525
+      v_day: 0.95
+      sd_v_sd: 0.0
+      sd_v_phi: 0.1875
+      sd_v_range: 0.0
+      sd_v_ret: 0.02
+      sd_v_day: 0.15
+      sd_v_shape: 0.0
+      sd_v_open: 0.0
+      sd_v_close: 0.1
+      wick: 1.0
+      wick_sd: 0.0375
+      gap: 1.0
+      range_sd: 0.0
+      sv: 1.0
+      sv_hl: 1.375
+      sd_wick: 0.04
+      sd_range_sd: 0.15
+      sd_gap: 0.0
+      sd_sv: 0.65
+    5Min:
+      v_ret: 0.05
+      v_range: 0.375
+      v_sd: 0.2375
+      v_phi: 0.1498
+      v_shape: 0.6624
+      v_open: 1.0
+      v_close: 1.525
+      v_day: 1.0
+      sd_v_sd: 0.0
+      sd_v_phi: 0.075
+      sd_v_range: 0.0
+      sd_v_ret: 0.03
+      sd_v_day: 0.2625
+      sd_v_shape: 0.0
+      sd_v_open: 0.0
+      sd_v_close: 0.1
+      wick: 0.925
+      wick_sd: 0.0375
+      gap: 1.1875
+      range_sd: 0.0
+      sv: 1.5
+      sv_hl: 4.0
+      sd_wick: 0.0
+      sd_range_sd: 0.3
+      sd_gap: 0.0
+      sd_sv: 0.5
+    1Min:
+      v_ret: -0.1375
+      v_range: 0.475
+      v_sd: 0.3875
+      v_phi: 0.0
+      v_shape: 0.5874
+      v_open: 1.0
+      v_close: 1.55
+      v_day: 0.9
+      sd_v_sd: 0.0
+      sd_v_phi: 0.0
+      sd_v_range: 0.0
+      sd_v_ret: 0.04
+      sd_v_day: 0.525
+      sd_v_shape: 0.025
+      sd_v_open: 0.0
+      sd_v_close: 0.05
+      wick: 1.0
+      wick_sd: 0.0625
+      gap: 1.0625
+      range_sd: 0.7
+      sv: 1.9375
+      sv_hl: 1.0
+      sd_wick: 0.14
+      sd_range_sd: 0.0
+      sd_gap: 0.0
+      sd_sv: 0.0
+  us_curve:
+  - 0.6588
+  - 0.823
+  - 0.9152
+  - 0.9991
+  - 1.064
+  - 1.116
+  - 1.0444
+  - 1.1471
+  - 1.0678
+  - 1.1896
+  - 1.066
+  - 1.0345
+  - 0.8744
+script: []
