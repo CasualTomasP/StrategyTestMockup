@@ -1,6 +1,6 @@
 """Forex from histdata.com: download the free zips, check them and import them into market_data/.
 
-Raw files: <db>/market_data_raw/fx/<PAIR>_<M1|T>_<year>[_<month>].zip plus the ECB daily rates.
+Raw files: <db>/market_data_raw/fx/<PAIR>_<M1|T>_<year>[_<month>].zip, not needed after the import. ECB daily rates: market_data/.
 File times are London time minus 5 hours (UTC-5 in European winter, UTC-4 in European summer). HistData calls
 them "EST without daylight saving", but the files disagree: from the European spring change on, US 14:00 releases
 and the Friday close sit where a UTC-4 clock puts them. M1 rows are bid only; tick rows are bid, ask.
@@ -142,9 +142,9 @@ def delete_ticks(root: Path, day: str | None = None) -> int:
 
 # -- import -----------------------------------------------------------------------------------------
 
-def read_ecb(raw: Path) -> pd.DataFrame | None:
+def read_ecb(root: Path) -> pd.DataFrame | None:
     """ECB reference rates (currency per EUR), one row per date; None when the file is not there or damaged."""
-    f = raw / ECB_FILE
+    f = Path(root) / ECB_FILE
     if not f.is_file():
         return None
     try:
@@ -344,17 +344,17 @@ def run(root: Path, names: list[str], download: bool = False, progress=lambda i,
     """Import `names`, downloading the missing (or failed) ones first; one file at a time.
     Returns {done, skipped, failed: [names], stopped}. HistDataError stops the run."""
     with _RUN_LOCK:      # a cancelled job may still be importing: the next one waits for it
-        raw = raw_dir(root)
+        raw, ecb_file = raw_dir(root), Path(root) / ECB_FILE
         out = {"done": 0, "skipped": 0, "failed": [], "stopped": False}
-        if download and names and (not (raw / ECB_FILE).is_file() or time.time() - (raw / ECB_FILE).stat().st_mtime > 7 * 86400):
+        if download and names and (not ecb_file.is_file() or time.time() - ecb_file.stat().st_mtime > 7 * 86400):
             try:
                 body = get(ECB_URL, should_stop=should_stop)
                 if body:
-                    _save_zip(raw, ECB_FILE, body)
+                    _save_zip(Path(root), ECB_FILE, body)
             except (HistDataError, FileFailed):
                 log("ECB rates not downloaded: the price check uses what is stored")
-        ecb = read_ecb(raw)
-        if ecb is None and names and (raw / ECB_FILE).is_file():
+        ecb = read_ecb(root)
+        if ecb is None and names and ecb_file.is_file():
             out["warning"] = f"{ECB_FILE} is damaged: prices were not checked. Delete it and download again."
             log(out["warning"])
         fetched = False
@@ -364,7 +364,7 @@ def run(root: Path, names: list[str], download: bool = False, progress=lambda i,
             progress(i, len(names), name)
             pair, tf, year, month = NAME.match(name).groups()
             try:
-                if download and (not (raw / name).is_file() or read_quality(root).get(name, {}).get("status") == "failed"):
+                if download and not imported(root, name) and (not (raw / name).is_file() or read_quality(root).get(name, {}).get("status") == "failed"):
                     if fetched:
                         _pause(PAUSE, sleep, should_stop)
                     fetched = True

@@ -100,8 +100,8 @@ def intraday_names(part: str) -> list[str]:
 @functools.lru_cache(maxsize=1)
 def half_spreads() -> dict[str, np.ndarray]:
     """pair -> usual half spread per minute of the market day, as a share of the price: median over the days with ticks of
-    the fit months. Kept next to the raw files (reading the ticks takes a minute)."""
-    path = market_data().parent / "market_data_raw" / "fx" / "_half_spread_by_minute.npz"
+    the fit months. Kept in market_data (reading the ticks takes a minute)."""
+    path = market_data() / "_half_spread_by_minute.npz"
     if not path.is_file():
         from stm.marketdata import sessions
         out = {}
@@ -435,8 +435,8 @@ def copy_check(returns: list[np.ndarray], real: np.ndarray, quantile: float = QU
 
 @functools.lru_cache(maxsize=1)
 def ecb_pairs() -> pd.DataFrame:
-    """Daily closes of the seven majors from the ECB euro reference rates (1999 on), next to the market_data folder."""
-    path = market_data().parent / "market_data_raw" / "fx" / "ecb_eurofxref-hist.zip"
+    """Daily closes of the seven majors from the ECB euro reference rates (1999 on), kept in market_data."""
+    path = market_data() / "ecb_eurofxref-hist.zip"
     with zipfile.ZipFile(path) as z:
         df = pd.read_csv(z.open(z.namelist()[0]), na_values=["N/A"])
     df = df.assign(Date=pd.to_datetime(df["Date"])).set_index("Date").sort_index()
