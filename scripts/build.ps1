@@ -6,7 +6,7 @@
   Default: 1. venv + deps, 2. pytest (-SkipTests), 3. refuse if dist\stm\ is in use, 4. stash user data
   (market_data, db, exports, stm.toml, stocks.json), 5. PyInstaller (scripts\stm.spec): stm.exe (console: CLI + MCP) and
   StrategyTestMockUp.exe (windowed: app + tray) sharing _internal\, 6. restore user data, 7. fill dist\stm
-  (stm.toml if missing, docs, empty folders), 8. stm init (example strategies), 9. smoke test.
+  (stm.toml if missing, empty folders), 8. stm init (example strategies), 9. smoke test.
   User data already in dist\stm survives every rebuild.
 
 .EXAMPLE
@@ -86,13 +86,6 @@ try {
 Invoke-Step "fill $DistApp" {
     $toml = Join-Path $DistApp "stm.toml"
     if (-not (Test-Path $toml)) { Copy-Item -Force "src\stm\defaults\stm.toml" $toml }
-    $distDocs = Join-Path $DistApp "docs"
-    if (Test-Path $distDocs) { Remove-Item -Recurse -Force $distDocs }   # drops internal docs an older build left
-    New-Item -ItemType Directory -Force $distDocs | Out-Null
-    foreach ($d in "calibration", "stm-bundle.schema.json") {
-        Copy-Item -Recurse -Force (Join-Path "src\stm" $d) $distDocs   # shipped under dist docs\, sourced from src
-    }
-    if (Test-Path "docs\screenshots") { Copy-Item -Recurse -Force "docs\screenshots" $distDocs }   # exist only after documentarist runs
     foreach ($d in $DataDirs) {
         New-Item -ItemType Directory -Force (Join-Path $DistApp $d) | Out-Null   # no-op where it exists
     }

@@ -145,7 +145,7 @@ def main() -> int:
           and "missing" not in r.stdout, r.stdout[-300:])
     # init adds the examples only to a workspace without user strategies, so any strategy will do
     check("build has strategies", any((REL / "db" / "strategies").glob("*/meta.json")))
-    for d in ("exports/market", "exports/strategy", "exports/runs", "docs"):
+    for d in ("exports/market", "exports/strategy", "exports/runs"):
         check(f"build has {d}/", (REL / d).is_dir())
 
     home = Path(tempfile.mkdtemp(prefix="stm-smoke-"))
