@@ -1,4 +1,4 @@
-"""Risk profiles: a versioned set of 26 switchable rules (docs/knowledge.md section 11).
+"""Risk profiles: a versioned set of 25 switchable rules (docs/knowledge.md section 11).
 
 Every rule has an `on` switch plus typed values (the same Param specs as
 strategies), so profiles can be validated, diffed, swept and exported.
@@ -14,7 +14,7 @@ from typing import Any
 from stm.strategies.params import Bool, Choice, Float, Int, Param, ParamError
 
 log = logging.getLogger(__name__)
-REMOVED_RULE = "regime_multipliers"   # old profiles and manifests still carry it: skipped with a warning
+REMOVED_RULES = ("regime_multipliers", "leverage_cap")   # old profiles and manifests still carry them: skipped (leverage = cfd / fx block)
 
 SIZING_METHODS = ("fixed_fractional", "volatility_target", "fixed_notional", "fractional_kelly")
 STOP_TYPES = ("atr", "fixed_pct", "structure")
@@ -32,6 +32,7 @@ class RuleSpec:
 
 
 GROUPS = (
+    ("sizing", "Sizing"),
     ("per_trade", "Per trade"),
     ("portfolio", "Portfolio exposure"),
     ("loss_limits", "Loss limits & circuit breakers"),
@@ -41,7 +42,7 @@ GROUPS = (
 
 RULES: tuple[RuleSpec, ...] = (
     # -- Per trade ------------------------------------------------------------
-    RuleSpec("sizing_method", "per_trade", "Sizing method",
+    RuleSpec("sizing_method", "sizing", "Sizing method",
              "How position size is calculated. Fixed fractional risks a set % of equity per trade; volatility "
              "target sizes so each position has similar volatility; fixed notional uses the same money amount every "
              "time; fractional Kelly uses a fraction of the Kelly formula, capped.",
@@ -50,10 +51,10 @@ RULES: tuple[RuleSpec, ...] = (
                     Float("position_vol_pct", 10.0, min=0.5, max=100.0, label="Position vol target % (annual)"),
                     Bool("fractional_shares", False, label="Fractional shares")),
              always_on=True),
-    RuleSpec("risk_per_trade", "per_trade", "Risk per trade",
+    RuleSpec("risk_per_trade", "sizing", "Risk per trade",
              "How much equity you lose if the stop is hit. With 1 % and $10,000, a stopped-out trade loses about $100.",
              True, (Float("pct", 1.0, min=0.01, max=20.0, step=0.25),)),
-    RuleSpec("kelly", "per_trade", "Kelly fraction & cap",
+    RuleSpec("kelly", "sizing", "Kelly fraction & cap",
              "Full Kelly is too aggressive for noisy estimates. A quarter Kelly, capped at 2 % risk, is a common safe choice.",
              False, (Float("fraction", 0.25, min=0.01, max=1.0), Float("cap_pct", 2.0, min=0.01, max=20.0),
                      Int("min_trades", 20, min=5, max=1000, label="Trades before Kelly applies"))),
@@ -71,9 +72,6 @@ RULES: tuple[RuleSpec, ...] = (
     RuleSpec("max_position", "per_trade", "Max position size",
              "No single position can be worth more than this share of equity, however tight the stop.",
              True, (Float("pct", 20.0, min=0.1, max=1000.0),)),
-    RuleSpec("leverage_cap", "per_trade", "Leverage cap",
-             "Total position value divided by equity can't exceed this. 1.0 × means no leverage.",
-             True, (Float("x", 1.0, min=0.1, max=10.0),)),
     # -- Portfolio exposure --------------------------------------------------
     RuleSpec("max_heat", "portfolio", "Max portfolio heat",
              "Heat is the total you'd lose if every open stop were hit at once. New trades are blocked or shrunk to stay under it.",
@@ -130,7 +128,7 @@ RULES: tuple[RuleSpec, ...] = (
              "An order can't be larger than this share of the bar's volume; the rest is not filled.",
              False, (Float("pct", 1.0, min=0.01, max=100.0),)),
     RuleSpec("financing", "execution", "Borrow / financing",
-             "Daily cost of holding shorts or leveraged positions.", False, (Float("pct", 3.0, min=0.0, max=100.0),)),
+             "Yearly cost of holding short positions, charged daily.", False, (Float("pct", 3.0, min=0.0, max=100.0),)),
 )
 
 RULE_BY_KEY: dict[str, RuleSpec] = {r.key: r for r in RULES}
@@ -151,22 +149,23 @@ METRICS: tuple[tuple[str, str, bool, str], ...] = (
 )
 
 
-# Cost models of the CFD and FX instruments (not rules: no on/off switch, no change to the 26-rule count).
+# Cost models of the CFD and FX instruments (not rules: no on/off switch, no change to the 25-rule count).
 # cfd on: 1 = runs with this profile trade stocks as CFDs, 0 = shares. A run may still name its instrument itself.
 # fx swap_*_pts: {pair: points per lot per night}, positive = credit, negative = debit; missing pair = 0.
 CFD_DEFAULTS: dict[str, Any] = {"on": 0.0, "spread_bps": 2.0, "commission_pct": 0.0, "benchmark_pct": 4.3, "markup_pct": 3.0,
-                                "borrow_pct": 0.0, "margin_pct": 20.0}
-# fx leverage: 0 = margin and size limits as the profile sets them; L = margin 100/L %, the four size limits x L.
+                                "borrow_pct": 0.0, "leverage": 5.0}
+# leverage L: positions together up to L x equity, margin 100/L %, the size limits x L. Shares have none: own money only.
+# Older blocks: margin_pct m = leverage 100/m; fx leverage 0 = the default.
 # fx commission: IBKR spot currencies tier I. Blocks stored with commission_per_lot and no commission_bps stay per lot.
-FX_DEFAULTS: dict[str, Any] = {"commission_bps": 0.2, "min_commission": 2.0, "spread_bps": 0.5, "slippage_bps": 0.3, "swap_long_pts": {}, "swap_short_pts": {}, "margin_pct": 3.33, "leverage": 0.0}
-MAX_LEVERAGE = 30
+FX_DEFAULTS: dict[str, Any] = {"commission_bps": 0.2, "min_commission": 2.0, "spread_bps": 0.5, "slippage_bps": 0.3, "swap_long_pts": {}, "swap_short_pts": {}, "leverage": 30.0}
+MAX_LEVERAGE = 30        # forex
 CFD_LABELS = {"on": "Trade as CFD", "spread_bps": "Spread (bps, if no quotes)", "commission_pct": "Commission (% per side)",
               "benchmark_pct": "Benchmark rate % (SOFR)", "markup_pct": "Financing markup %",
-              "borrow_pct": "Short borrow fee % p.a.", "margin_pct": "Initial margin %"}
+              "borrow_pct": "Short borrow fee % p.a.", "leverage": "Leverage"}
 FX_LABELS = {"commission_bps": "Commission (bps of trade value per side)", "min_commission": "Minimum commission per order (USD)",
              "commission_per_lot": "Commission per lot per side (USD, older profile)",
              "spread_bps": "Spread (bps, fills without a quote)", "slippage_bps": "Slippage (bps per fill)",
-             "margin_pct": "Initial margin %", "leverage": "Leverage (0 = margin and limits of the profile)",
+             "leverage": "Leverage",
              "swap_long_pts": "Swap long (points per lot per night, per pair)",
              "swap_short_pts": "Swap short (points per lot per night, per pair)"}
 
@@ -186,6 +185,14 @@ def _clean_extra(kind: str, values: dict | None) -> dict[str, Any]:
     """Defaults overlaid with `values`; numbers must be >= 0 (swap points: any number, per pair)."""
     base = copy.deepcopy(CFD_DEFAULTS if kind == "cfd" else FX_DEFAULTS)
     values = dict(values or {})
+    try:
+        margin = float(values.pop("margin_pct", 0) or 0)
+        if not float(values.get("leverage") or 0):
+            values.pop("leverage", None)
+            if margin > 0:
+                values["leverage"] = min(max(round(100.0 / margin, 4), 1.0), MAX_LEVERAGE if kind == "fx" else 1000.0)
+    except (TypeError, ValueError):
+        raise ParamError(f"{kind}.leverage must be a number") from None
     if kind == "fx":
         if "commission_bps" in values:
             values.pop("commission_per_lot", None)
@@ -209,8 +216,8 @@ def _clean_extra(kind: str, values: dict | None) -> dict[str, Any]:
             x = float(bool(x))
         if not 0 <= x <= 1000:
             raise ParamError(f"{kind}.{k} must be between 0 and 1000")
-        if k == "leverage" and 0 != x and not 1 <= x <= MAX_LEVERAGE:
-            raise ParamError(f"leverage must be 0 (use the profile) or 1 to {MAX_LEVERAGE}, got {x:g}")
+        if k == "leverage" and (x < 1 or kind == "fx" and x > MAX_LEVERAGE):
+            raise ParamError(f"{kind} leverage must be 1 to {MAX_LEVERAGE if kind == 'fx' else 1000}, got {x:g}")
         base[k] = x
     return base
 
@@ -267,6 +274,8 @@ class RiskProfile:
 
     def set(self, key: str, name: str, value: Any) -> None:
         if key in ("cfd", "fx"):
+            if name == "margin_pct":
+                raise ParamError(f"{key}.margin_pct is now {key}.leverage (100 / margin %)")
             setattr(self, key, _clean_extra(key, merge_extra(key, getattr(self, key), {name: value})))
             return
         spec = RULE_BY_KEY.get(key)
@@ -310,7 +319,7 @@ class RiskProfile:
     def validate(self) -> "RiskProfile":
         clean = _defaults()
         for key, values in list(self.rules.items()):
-            if key == REMOVED_RULE:
+            if key in REMOVED_RULES:
                 del self.rules[key]
                 continue
             if key not in RULE_BY_KEY:
@@ -339,8 +348,6 @@ class RiskProfile:
                 del d["cfd"]["on"]
         if self.fx != FX_DEFAULTS:
             d["fx"] = copy.deepcopy(self.fx)
-            if not d["fx"]["leverage"]:               # unused: stored as before the setting existed
-                del d["fx"]["leverage"]
         return d
 
     @classmethod
@@ -348,8 +355,8 @@ class RiskProfile:
         p = cls(name=d.get("name", "unnamed"), version=str(d.get("version", "1.0")),
                 description=d.get("description", ""))
         for key, values in (d.get("rules") or {}).items():
-            if key == REMOVED_RULE:
-                log.warning("ignoring removed risk rule %s", key)
+            if key in REMOVED_RULES:
+                (log.debug if key == "leverage_cap" else log.warning)("ignoring removed risk rule %s", key)
                 continue
             if key not in RULE_BY_KEY:
                 raise ParamError(f"unknown risk rule {key!r}")
@@ -404,9 +411,9 @@ def with_overrides(profile: RiskProfile, overrides: dict[str, Any] | None,
 def builtin(name: str) -> RiskProfile:
     p = RiskProfile(name=name, version="1.0")
     table = {
-        "Conservative": dict(risk=0.5, heat=3.0, pos=3, daily=1.0, kill=10.0, t1=3.0, t2=6.0, lev=1.0),
-        "Normal": dict(risk=1.0, heat=6.0, pos=5, daily=2.0, kill=15.0, t1=5.0, t2=10.0, lev=1.0),
-        "Aggressive": dict(risk=2.0, heat=10.0, pos=8, daily=4.0, kill=25.0, t1=8.0, t2=16.0, lev=2.0),
+        "Conservative": dict(risk=0.5, heat=3.0, pos=3, daily=1.0, kill=10.0, t1=3.0, t2=6.0),
+        "Normal": dict(risk=1.0, heat=6.0, pos=5, daily=2.0, kill=15.0, t1=5.0, t2=10.0),
+        "Aggressive": dict(risk=2.0, heat=10.0, pos=8, daily=4.0, kill=25.0, t1=8.0, t2=16.0),
     }
     if name not in table:
         raise ValueError(f"unknown built-in profile {name!r}; use {', '.join(table)}")
@@ -416,7 +423,6 @@ def builtin(name: str) -> RiskProfile:
     p.rules["max_open_positions"]["n"] = v["pos"]
     p.rules["daily_loss"]["pct"] = v["daily"]
     p.rules["drawdown_tiers"].update(tier1_dd=v["t1"], tier2_dd=v["t2"], kill_dd=v["kill"])
-    p.rules["leverage_cap"]["x"] = v["lev"]
     p.description = f"Built-in {name} profile"
     return p.validate()
 

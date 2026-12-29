@@ -102,7 +102,7 @@ def reasons(store: Store, run_id: str, index: int) -> dict:
         reads = json.loads(_text(d.get("indicators")) or "{}")
         return {"time": str(d["time"]), "signal": d["signal"], "tag": tag,
                 "trigger": _trigger(tag, rows, cfg.get("triggers") or {}, ids, d["signal"], reads), "outcome": d["outcome"],
-                "qty": _num(d.get("qty")), "rule": rule, "rule_label": RULE_BY_KEY[rule].label if rule in RULE_BY_KEY else rule,
+                "qty": _num(d.get("qty")), "rule": rule, "rule_label": RULE_BY_KEY[rule].label if rule in RULE_BY_KEY else "Buying power" if rule == "leverage_cap" else rule,
                 "text": _text(d.get("reason")), "indicators": reads}
 
     def partial(when: str) -> str:
@@ -187,11 +187,9 @@ def build(store: Store, run_id: str, index: int, note: str = "") -> tuple[dict, 
               "move_pct": (float(close[w["exit_bar"] + n]) / exit_price - 1) * 100,
               "for_the_trade_pct": (float(close[w["exit_bar"] + n]) / exit_price - 1) * 100 * side}
              for n in AFTER_EXIT if w["exit_bar"] + n < len(close)]
-    fx = prof.get("fx") or {}
     instrument = rc.get("instrument", "shares")
     rules = prof.get("rules") or {}
-    costs = fx if instrument == "fx" else prof.get("cfd") or {} if instrument == "cfd" else \
-        {k: rules[k] for k in ("commission", "spread", "slippage") if k in rules}
+    costs = {k: rules[k] for k in ("commission", "spread", "slippage") if k in rules}
     from stm.engine.risk.profile import RiskProfile
     if instrument in ("fx", "cfd"):                   # an untouched cost block is not stored with the profile
         costs = getattr(RiskProfile.from_dict(prof), instrument)
@@ -210,7 +208,7 @@ def build(store: Store, run_id: str, index: int, note: str = "") -> tuple[dict, 
             "intrabar_decisions": rc.get("intrabar"), "fills_on_close": rc.get("process_orders_on_close"),
             "risk_profile": {"name": prof.get("name"), "version": prof.get("version"), "rules": rules},
             "overrides": cfg.get("overrides") or {},
-            "leverage": (fx.get("leverage") or None) if instrument == "fx" else None,
+            "leverage": costs.pop("leverage", None),
             "costs": {**costs, **{k: rc[k] for k in ("commission_pct", "slippage_bps") if rc.get(k) is not None}},
         },
         "run_results": {"kpi": summary.get("kpi"), "risk_metrics": rm, "edge": summary.get("edge"),

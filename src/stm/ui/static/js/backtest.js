@@ -73,6 +73,7 @@
   /* intrabar and ticks exist for forex markets only; tick UI only for intraday strategies on intraday markets */
   function tickRules() {
     const fx = forex();
+    riskLink();
     $("intrabar").parentElement.hidden = !fx;
     if (!S.spec) return;
     const needs = !!S.spec.needs_intraday, m = S.mkt;
@@ -170,11 +171,14 @@
     $("pre-mod").hidden = !mod;
   }
 
+  /* on a forex market the Risk screen opens with the rows forex uses */
+  function riskLink() { if (S.profile) $("risk-link").href = `/robustness/risk?profile=${encodeURIComponent(S.profile.name)}${forex() ? "&group=fx" : ""}`; }
+
   /* ---------- risk profile: it also decides Shares / CFD, sizing and costs ---------- */
   async function onProfile() {
     nav.remember("profile", $("rprof").value);
     S.profile = await api.get(`/api/risk/profiles/${encodeURIComponent($("rprof").value)}`);
-    $("risk-link").href = `/robustness/risk?profile=${encodeURIComponent(S.profile.name)}`;
+    riskLink();
     ownRisk(null);
   }
 

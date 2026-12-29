@@ -715,7 +715,7 @@ def run_cmd(
     risk: Optional[float] = typer.Option(None, help="Override risk per trade %."),
     commission: Optional[float] = typer.Option(None, help="Override commission %."),
     slippage: Optional[float] = typer.Option(None, help="Override slippage bps."),
-    leverage: Optional[float] = typer.Option(None, help="Forex only: leverage 1 to 30 (0 = margin and limits of the profile)."),
+    leverage: Optional[float] = typer.Option(None, help="Forex only: leverage 1 to 30 (0 = the default, 30)."),
     capital: Optional[float] = typer.Option(None, help="Starting capital (default: stm.toml account)."),
     shorts: bool = typer.Option(True, "--shorts/--no-shorts", help="Allow short selling (off = shadow trades)."),
     on_close: bool = typer.Option(False, "--on-close", help="process_orders_on_close (comparison only)."),

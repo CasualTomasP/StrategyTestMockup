@@ -198,13 +198,13 @@
   };
 
   function explain() {
-    const w = T.w, t = w.trade, why = w.why, c = why.context, name = (x) => x[0].toUpperCase() + x.slice(1), unit = w.digits === 2 ? "shares" : "units";
+    const w = T.w, t = w.trade, why = w.why, c = why.context, name = (x) => x[0].toUpperCase() + x.slice(1), size = (q) => (w.digits === 2 ? `${fmt.num(q, q % 1 ? 2 : 0)} shares` : `${fmt.num(q / 1e5, 2)} lots`);
     const old = why.older ? `<p class="sub">Older run: the signal behind it was not stored. Run it again to see it.</p>` : "";
     const part = (id, title, html) => `<section data-why="${id}"><h2>${title}</h2>${html}</section>`;
     const filled = (id, title, e) => {
       const d = e.decision, first = id === "entry", limit = [d && d.text ? `${d.rule_label ? d.rule_label + ": " : ""}${d.text}` : "", e.partial].filter(Boolean).join("; ");
       return part(id, title, `<div class="facts">${indicators(d)}${signal(d)}${row("Filled", when(e.time))}${row("Price", px(e.price))}
-        ${row("Size", d ? `${fmt.num(d.qty, d.qty % 1 ? 2 : 0)} ${unit}` : "")}${first ? row("Stop", e.stop === null ? "none, so no R" : px(e.stop)) + row("Target", e.target === null ? "" : px(e.target)) : ""}</div>
+        ${row("Size", d ? size(d.qty) : "")}${first ? row("Stop", e.stop === null ? "none, so no R" : px(e.stop)) + row("Target", e.target === null ? "" : px(e.target)) : ""}</div>
         ${limit ? `<p class="sub">Size limited. ${fmt.esc(limit)}</p>` : ""}${first ? old : ""}`);
     };
     const x = why.exit, d = x.decision, level = x.reason === "target" ? row("Target", x.target === null ? "" : px(x.target)) : row(x.reason === "trail" ? "Trailing stop" : "Stop then", x.stop === null ? "" : px(x.stop));

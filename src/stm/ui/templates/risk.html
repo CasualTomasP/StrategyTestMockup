@@ -6,6 +6,11 @@
     <h1>Risk</h1>
     <div class="row seg bar" id="builtin" role="radiogroup" aria-label="Risk profile"></div>
     <select id="mine" class="fld" aria-label="My risk profiles" style="width:130px" hidden></select>
+    <div class="row seg bar" id="instr" role="radiogroup" aria-label="Instrument">
+      <button type="button" class="zbtn" role="radio" data-v="shares">Shares</button>
+      <button type="button" class="zbtn" role="radio" data-v="cfd">Shares CFD</button>
+      <button type="button" class="zbtn" role="radio" data-v="fx">Forex</button>
+    </div>
     <span class="num sub" id="subtitle" aria-live="polite"></span>
     <span class="grow1"></span>
     <button class="btn2" type="button" id="new">New</button>

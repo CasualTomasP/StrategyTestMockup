@@ -24,7 +24,7 @@ DESCRIPTIONS = {
     "get_results": "Summary of a saved run (KPIs, risk metrics, benchmarks, results by true regime, "
                    "exits by reason) plus its first trades. run_id 'latest' = newest run.",
     "list_markets": "List the saved generated markets with preset, seed, size and realism-check status.",
-    "get_risk_profile": "All 26 rules of a risk profile (on/off and values) with its version.",
+    "get_risk_profile": "All 25 rules of a risk profile (on/off and values) with its version.",
     "set_risk_profile": "Change risk-profile rules, e.g. {\"max_heat.pct\": 4, \"cooldown.on\": true}; saves a new "
                         "profile version and returns the changes.",
     "list_risk_profiles": "List risk profiles with version and number of active rules.",

@@ -152,6 +152,7 @@
     ],
     risk: [
       ["#builtin .zbtn", { Conservative: "Small risk, few positions, early stop.", Normal: "The balanced default.", Aggressive: "Larger risk, more positions, late stop." }],
+      ["#instr .zbtn", { Shares: "This profile trades stocks as shares.", "Shares CFD": "This profile trades stocks as CFDs: leverage, overnight financing and CFD costs.", Forex: "What forex markets use. They always do, so this only changes the view." }],
       ["#mine", "Profiles you made."], ["#new", "Start a new profile from defaults."], ["#dup", "Copy the selected profile."], ["#save", "Save as a new version."],
       ["#reset", "Undo edits and return to the saved profile."], ["#apply", "Save these rules and run the backtest with them."],
       ["[data-draw]", { Trade: "One sample trade: entry, stop, target and size.", "Open trades": "How many trades fit at once under your limits.",
