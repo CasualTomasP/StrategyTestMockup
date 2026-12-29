@@ -57,6 +57,7 @@
     builtin.set(S.name);
     if (own) $("builtin").firstElementChild.tabIndex = 0;       // nothing checked: keep the group reachable by keyboard
     $("mine").hidden = !mine.length;
+    $("del").disabled = !own;
     $("mine").innerHTML = `<option value="" disabled${own ? "" : " selected"}>My profiles</option>` + mine.map((p) => `<option${p.name === S.name ? " selected" : ""}>${fmt.esc(p.name)}</option>`).join("");
   }
 
@@ -103,9 +104,9 @@
   function renderHeader() {
     const c = conf(S.work), bad = tiersBroken(c), n = changed();
     $("subtitle").textContent = bad ? "Drawdown tiers: each level must be deeper than the one before"
-      : `@${S.saved.version}, ${S.schema.rules.filter((r) => c.on[r.key]).length} of ${S.schema.rules.length} rules on${n ? `, ${n} changed` : ""}`;
+      : n ? `${n} changed` : "";
+    $("subtitle").title = bad ? $("subtitle").textContent : "";      // cut off when the bar is full
     $("subtitle").classList.toggle("neg", bad);
-    $("subtitle").title = S.saved.history && S.saved.history.length ? "Versions: " + S.saved.history.join(", ") : "";
     $("save").disabled = $("apply").disabled = bad;
   }
 
@@ -149,7 +150,7 @@
     }
     if (p.type === "swap") return `<label class="rf wide">${name}<input class="fld grow1" data-swap="1" ${at} ${aria} placeholder="EURUSD=-5.2, USDJPY=1" value="${fmt.esc(swapText(v))}"></label>`;
     if (p.type === "bool") return `<label class="rf">${name}<input type="checkbox" role="switch" class="sw" ${at}${v ? " checked" : ""}></label>`;
-    return `<div class="rf">${name}${step ? `<input type="range" class="rng" ${at} ${aria} min="${from}" max="${to}" step="${step}">` : ""}
+    return `<div class="rf${step ? " pill" : ""}">${step ? `<input type="range" class="rng" ${at} ${aria} min="${from}" max="${to}" step="${step}">` : ""}${name}
       <input class="fld num" inputmode="decimal" ${at} ${aria}><span class="unit">${unit || ""}</span></div>`;
   }
 
@@ -158,7 +159,7 @@
   function renderDock() {
     const n = S.blocked.filter((r) => r.action === "blocked").length;
     $("tabs").innerHTML = Object.entries(TABS).map(([k, l]) => `<button type="button" class="zbtn" data-tab="${k}" data-tip="${fmt.esc(TAB_HINT[k])}" aria-pressed="${k === S.tab}">${l}${k === "blocked" && S.run ? ` ${n}` : ""}</button>`).join("") +
-      `<span class="sub">${{ rule: S.instr === "fx" ? "Used on every forex market" : "", metrics: "Shown in backtest results", blocked: S.run ? `Run ${fmt.esc(S.run)}` : "" }[S.tab] || ""}</span>`;
+      `<span class="sub">${{ metrics: "Shown in backtest results", blocked: S.run ? `Run ${fmt.esc(S.run)}` : "" }[S.tab] || ""}</span>`;
     const box = $("dock"), r = ruleOf(S.sel);
     if (S.tab === "rule") {
       box.innerHTML = `<div class="row dockhead"><h2>${fmt.esc(r.label)}</h2><span class="sub" id="rule-state"></span></div><div class="fields">${r.params.filter((p) => p.name in bag(r.key) || p.name !== "commission_per_lot").map((p) => field(r, p)).join("")}</div>`;
@@ -174,7 +175,7 @@
     if (S.tab !== "rule") return;
     const c = conf(S.work), r = ruleOf(S.sel), on = c.on[r.key], bad = tiersBroken(c);
     const live = on || (r.key === "kelly" && c.v.sizing_method.method === "fractional_kelly");         // the engine reads these also when the rule is off
-    $("rule-state").textContent = r.kind ? "" : r.always_on ? "Always on" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
+    $("rule-state").textContent = bad && r.key === "drawdown_tiers" ? "Each level must be deeper than the one before" : r.kind ? "" : r.always_on ? "Always on" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
     $("dock").querySelectorAll("[data-p]").forEach((el) => {
       const p = el.dataset.p, v = p === "method" ? method(c) : bag(r.key, p)[p];
       el.closest(".rf").classList.toggle("off", !live || unused(c, r.key, p));
@@ -315,6 +316,12 @@
     if (ok) await loadProfiles(name);
   }
 
+  async function remove() {
+    const ok = await STM.ask({ title: `Delete ${S.name}?`, body: "<div>Runs made with it are kept.</div>", confirmLabel: "Delete", danger: true,
+      onConfirm: async () => { await api.del(`/api/risk/profiles/${encodeURIComponent(S.name)}`); return true; } });
+    if (ok) await loadProfiles("Normal");
+  }
+
   /* the run of the link, else the newest saved one */
   async function loadBlocked(runId) {
     if (!runId) { const runs = await api.get("/api/runs"); if (!runs.length) return; runId = runs[runs.length - 1].run_id; }
@@ -352,6 +359,7 @@
     }));
     $("new").addEventListener("click", () => newProfile().catch((e) => toast(e.message, true)));
     $("dup").addEventListener("click", () => duplicate().catch((e) => toast(e.message, true)));
+    $("del").addEventListener("click", () => remove().catch((e) => toast(e.message, true)));
     window.addEventListener("beforeunload", (e) => { if (isModified()) e.preventDefault(); });
   });
 })();

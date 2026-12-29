@@ -9,9 +9,8 @@
     <button class="zbtn on" type="button" role="radio" aria-checked="true" data-v="real">Real</button><button class="zbtn" type="button" role="radio" aria-checked="false" tabindex="-1" data-v="synthetic">Synthetic</button>
   </div></div>
   <div>
-    <div class="ctl-head"><label class="lbl" for="len" style="margin-bottom:0">Length</label><span class="val num" id="len-val"></span></div>
-    <input id="len" class="rng" type="range" min="0" max="15" step="1" value="15">
-    <div class="sub" id="len-lbls" aria-hidden="true" style="position:relative;height:16px"></div>
+    <div class="pill"><input id="len" class="rng" type="range" min="0" max="15" step="1" value="15"><label class="fl" for="len">Length</label><span class="num" id="len-val"></span></div>
+    <div class="sub" id="len-lbls" aria-hidden="true" style="position:relative;height:16px;margin-top:4px"></div>
     <div class="sub" id="len-hint" hidden></div>
   </div>
   <div class="seg-line" id="bars-line" hidden><span class="lbl">Bars</span><div class="row seg" id="seg-bars" role="radiogroup" aria-label="Bar size">

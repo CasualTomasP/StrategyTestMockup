@@ -95,7 +95,8 @@ def _save(store: Store, profile: RiskProfile, message: str) -> RiskProfile:
         current = load(store, profile.name)
         new_version = bump(current.version)
     except ProfileNotFound:
-        current, new_version = None, profile.version or "1.0"
+        old = history(store, profile.name)              # of a deleted profile: its runs still load these versions
+        current, new_version = None, bump(old[-1]) if old else profile.version or "1.0"
     if current is not None and current.to_dict()["rules"] == profile.to_dict()["rules"] \
             and current.metrics == profile.metrics and current.cfd == profile.cfd and current.fx == profile.fx:
         return current
@@ -140,6 +141,16 @@ def reset(store: Store, name: str) -> None:
     if not f.is_file():
         raise ProfileNotFound(f"no saved copy of {name!r}")
     f.unlink()
+
+
+def delete(store: Store, name: str) -> None:
+    """Delete a user's profile. Its history stays: saved runs open with the version they used."""
+    if name in BUILTIN_PROFILES:
+        raise ParamError(f"{name} is built in and cannot be deleted")
+    if name not in names(store):
+        raise ProfileNotFound(f"unknown risk profile {name!r}")
+    with locked(_file(store, name)):
+        reset(store, name)
 
 
 def history(store: Store, name: str) -> list[str]:
