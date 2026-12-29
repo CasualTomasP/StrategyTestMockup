@@ -40,7 +40,7 @@ stm = "stm.workspace.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-stm = ["defaults/*.toml", "defaults/presets/*.yaml", "defaults/*.yaml", "analytics/templates/*.j2", "ui/templates/*.html", "ui/static/*/*", "ui/static/*", "workspace/runtime/*"]
+stm = ["defaults/*.toml", "defaults/presets/*.yaml", "defaults/*.yaml", "analytics/templates/*.j2", "ui/templates/*.html", "ui/static/*/*", "ui/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

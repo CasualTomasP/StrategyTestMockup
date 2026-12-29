@@ -1,19 +1,12 @@
-"""Strategy export for the paper-trading integration (the formats are a contract, see docs/knowledge.md section 17).
+"""Strategy export (format: docs/knowledge.md section 17): <id>@<label>_<time>.stm.json in exports/strategy/.
 
-  bundle  <id>@<label>_<time>.stm.json   one JSON document: code, param specs, frozen values,
-                                         metadata, hashes, optional risk profile / robustness / run log,
-                                         and a reproduce block (reference backtest + expected KPIs)
-  zip     <id>@<label>_<time>.zip        Python package: strategy code, params.yaml, risk_profile.yaml,
-                                         manifest.json, README.md and stm_runtime/ (a minimal runtime
-                                         vendored from this app, so it runs without the app)
-
-Both land in exports/strategy/. `verify` reloads an export and re-runs the reference backtest.
+One JSON document: code, param specs, frozen values, metadata, hashes, optional risk profile / robustness / run log,
+and a reproduce block (reference backtest + expected KPIs). `verify` reloads an export and re-runs that backtest.
 """
 
 from __future__ import annotations
 
 import ast
-import copy
 import hashlib
 import inspect
 import json
@@ -21,13 +14,9 @@ import logging
 import re
 import sys
 import tempfile
-import zipfile
 from dataclasses import dataclass
 from datetime import datetime
-from importlib import resources
 from pathlib import Path
-
-import yaml
 
 from stm import __version__
 
@@ -101,7 +90,6 @@ def _module_deps(cls) -> str:
 
 @dataclass
 class ExportOptions:
-    format: str = "zip"                    # zip (read by Perun) | bundle
     preset: str | None = None              # freeze a saved preset instead of the current params
     include_risk: bool = True
     include_report: bool = True
@@ -178,10 +166,10 @@ def _warnings(store, sid: str, cls, timeframe: str, values: dict, files: dict[st
     if getattr(cls, "needs_intraday", False) and timeframe == "1Day":
         out.append(f"{sid} needs an intraday market (1Hour or shorter); at {timeframe} it does nothing")
     if getattr(cls, "holding", "") == "intraday" and timeframe != "1Day":
-        out.append("flat at the session close: the runtime sends the close one bar early, so it fills at the open of the "
-                   "session's last bar (the backtest sells at its close); early-close days are not known to the runtime")
+        out.append("flat at the session close: the backtest sells at the close of the session's last bar; a bot has to do "
+                   "this itself")
     if any(_uses_close_orders(t) for f, t in files.items() if f.endswith(".py")):
-        out.append("close-of-day orders: the runtime marks them `on_close: true`; a bot that ignores the key fills them "
+        out.append("close-of-day orders: a bot that ignores `on_close` fills them "
                    "at the next bar's open, so live results will differ from the backtest")
     instrument, lev = _last_run_instrument(store, sid), float(values.get("leverage") or 1.0)
     if instrument != "shares" or lev > 1:
@@ -311,15 +299,14 @@ def build_manifest(store, sid: str, opts: ExportOptions) -> tuple[dict, dict[str
     return manifest, files
 
 
-def reference_backtest(store, manifest: dict, files: dict[str, str], strategy=None, check=None) -> dict:
+def reference_backtest(store, manifest: dict, files: dict[str, str], check=None) -> dict:
     """Backtest on a deterministic generated market (regenerated anywhere from its spec)."""
     from stm.analytics.metrics import equity_metrics
     from stm.engine.risk.profile import RiskProfile, builtin
     from stm.engine.runner import Engine, RunConfig
     from stm.generator import MarketSpec, generate
 
-    if strategy is None:
-        strategy = instantiate(manifest, files)
+    strategy = instantiate(manifest, files)
     prof = RiskProfile.from_dict(manifest["risk"]["profile"]) if manifest.get("risk") else builtin("Normal")
     spec = MarketSpec(**REFERENCE_MARKET)
     mkt = generate(spec, store)
@@ -355,8 +342,6 @@ def instantiate(manifest: dict, files: dict[str, str]):
 # -- writing --------------------------------------------------------------------------------
 
 def export(store, sid: str, opts: ExportOptions) -> Path:
-    if opts.format not in ("bundle", "zip"):
-        raise ExportError("format must be bundle or zip")
     manifest, files = build_manifest(store, sid, opts)
     if opts.reference:
         manifest["reproduce"] = reference_backtest(store, manifest, files)
@@ -365,21 +350,18 @@ def export(store, sid: str, opts: ExportOptions) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     label = manifest["strategy"]["frozen_as"].replace(" ", "_")
-    ext = ".stm.json" if opts.format == "bundle" else ".zip"
+    ext = ".stm.json"
     base = out_dir / f"{label}_{stamp}"
     path = base.with_name(base.name + ext)
     n = 1
     while path.exists():   # same second, same strategy: do not overwrite the earlier export
         n += 1
         path = base.with_name(f"{base.name}_{n}{ext}")
-    if opts.format == "bundle":
-        doc = dict(manifest)
-        doc["files"] = {f: t for f, t in files.items()}
-        doc["integrity"] = _sha(json.dumps({k: v for k, v in doc.items() if k != "integrity"}, sort_keys=True,
-                                           ensure_ascii=False))
-        path.write_text(json.dumps(doc, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
-    else:
-        _write_zip(path, manifest, files, opts)
+    doc = dict(manifest)
+    doc["files"] = {f: t for f, t in files.items()}
+    doc["integrity"] = _sha(json.dumps({k: v for k, v in doc.items() if k != "integrity"}, sort_keys=True,
+                                       ensure_ascii=False))
+    path.write_text(json.dumps(doc, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
     _mark_run_log(store, manifest, path)
     try:
         store.log_activity(f"Exported {manifest['strategy']['frozen_as']} as {path.name}", source="user")
@@ -402,138 +384,6 @@ def _mark_run_log(store, manifest: dict, path: Path) -> None:
                 pass
 
 
-# -- zip package with stm_runtime ------------------------------------------------------------
-
-RUNTIME_MODULES = {
-    # app module -> path inside stm_runtime/
-    "stm.strategies.base": "base.py",
-    "stm.strategies.params": "params.py",
-    "stm.strategies.signals": "signals.py",
-    "stm.strategies.expr": "expr.py",
-    "stm.strategies.dsl": "dsl.py",
-    "stm.strategies.library._common": "library_common.py",
-    "stm.indicators": "indicators/__init__.py",
-    "stm.indicators._core": "indicators/_core.py",
-    "stm.indicators.trend": "indicators/trend.py",
-    "stm.indicators.momentum": "indicators/momentum.py",
-    "stm.indicators.volatility": "indicators/volatility.py",
-    "stm.indicators.volume": "indicators/volume.py",
-    "stm.indicators.levels": "indicators/levels.py",
-    "stm.indicators.statistical": "indicators/statistical.py",
-}
-RISK_MODULES = {"stm.engine.risk.profile": "risk/profile.py", "stm.engine.risk.pipeline": "risk/pipeline.py"}
-IMPORT_MAP = [
-    ("stm.strategies.library._common", "stm_runtime.library_common"),
-    ("stm.engine.risk", "stm_runtime.risk"),
-    ("stm.strategies", "stm_runtime"),
-    ("stm.indicators", "stm_runtime.indicators"),
-]
-
-
-def rewrite_imports(src: str) -> str:
-    for old, new in IMPORT_MAP:
-        src = re.sub(rf"\b{re.escape(old)}\b", new, src)
-    src = re.sub(r"(?m)^(\s*)from stm import ", r"\1from stm_runtime import ", src)
-    return src
-
-
-def _module_source(mod: str) -> str:
-    parts = mod.split(".")
-    if mod == "stm.indicators":
-        return resources.files("stm").joinpath("indicators", "__init__.py").read_text(encoding="utf-8")
-    return resources.files("stm").joinpath(*parts[1:-1], parts[-1] + ".py").read_text(encoding="utf-8")
-
-
-def _runtime_file(name: str) -> str:
-    return resources.files("stm").joinpath("workspace", "runtime", name).read_text(encoding="utf-8")
-
-
-def _stm_import(text: str) -> str | None:
-    """First `stm` module the source imports, or None."""
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return None
-    for node in ast.walk(tree):
-        names = [a.name for a in node.names] if isinstance(node, ast.Import) else             [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else []
-        for n in names:
-            if n == "stm" or n.startswith("stm."):
-                return n
-    return None
-
-
-def _write_zip(path: Path, manifest: dict, files: dict[str, str], opts: ExportOptions) -> None:
-    sid = manifest["strategy"]["id"]
-    root = sid
-    man = copy.deepcopy(manifest)
-    man["layout"] = {"code": manifest["strategy"]["entry_file"], "params": "params.yaml",
-                     "risk_profile": "risk_profile.yaml" if manifest.get("risk") else None, "runtime": "stm_runtime/"}
-    out: dict[str, str] = {}                         # path inside the package -> text
-    for f, text in files.items():
-        out[f] = rewrite_imports(text) if f.endswith(".py") else text
-    out["params.yaml"] = yaml.safe_dump({"strategy": manifest["strategy"]["frozen_as"],
-                                         "values": manifest["params"]["values"]}, sort_keys=False)
-    if manifest.get("risk"):
-        out["risk_profile.yaml"] = yaml.safe_dump(manifest["risk"]["profile"], sort_keys=False)
-    modules = dict(RUNTIME_MODULES)
-    if manifest.get("risk"):
-        modules.update(RISK_MODULES)
-    for mod, rel in modules.items():
-        out[f"stm_runtime/{rel}"] = rewrite_imports(_module_source(mod))
-    if manifest.get("risk"):
-        out["stm_runtime/risk/__init__.py"] = '"""Risk profile + rule pipeline (vendored)."""\n'
-    out["stm_runtime/__init__.py"] = _runtime_file("init.py").replace("{version}", __version__)
-    out["stm_runtime/run.py"] = _runtime_file("run.py")
-    for name, text in out.items():
-        mod = _stm_import(text) if name.endswith(".py") else None
-        if mod:
-            raise ExportError(f"{name} imports {mod}, which the exported package does not contain")
-    for name, text in out.items():
-        man["hashes"][name] = _sha(text)
-    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        for name, text in out.items():
-            z.writestr(f"{root}/{name}", text)
-        z.writestr(f"{root}/README.md", _readme(manifest))
-        z.writestr(f"{root}/manifest.json", json.dumps(man, indent=1, default=str))
-
-
-def _readme_warnings(m: dict) -> str:
-    w = m.get("warnings") or []
-    return "## Warnings\n" + "".join(f"- {x}\n" for x in w) + "\n" if w else ""
-
-
-def _readme(m: dict) -> str:
-    st = m["strategy"]
-    vals = "\n".join(f"- `{k}` = {v}" for k, v in m["params"]["values"].items())
-    rep = m.get("reproduce", {}).get("expected")
-    return f"""# {st['frozen_as']}
-
-Exported from StrategyTestMockUp ({m['app']}) on {m['created']}. {st['description']}
-
-## Frozen parameters
-{vals or '(none)'}
-
-## Use
-
-```python
-import sys; sys.path.insert(0, "{st['id']}")      # this folder
-import stm_runtime
-strategy = stm_runtime.load()
-runner = stm_runtime.Runner(strategy)
-for s in runner.signals({{"AAPL": bars}}, positions={{"AAPL": 0}}, equity=10_000):
-    print(s)    # {{"type": "Long", "symbol": "AAPL", "stop": ..., "tag": ...}}
-```
-
-Needs Python 3.11+, numpy, pandas, pyyaml. Signals are computed on bar close and are meant to be
-executed at the next bar's open (the app's fill rule). Position sizing: risk_profile.yaml
-(`stm_runtime.risk` has the same rule pipeline as the app).
-
-{_readme_warnings(m)}## Reproduce
-Reference backtest (generated market {m.get('reproduce', {}).get('market', {})}): {rep}.
-Check with `stm strategy verify <this zip>` in StrategyTestMockUp.
-"""
-
-
 # -- reading, import, verify ---------------------------------------------------------------------
 
 def _check_names(manifest: dict) -> None:
@@ -543,40 +393,18 @@ def _check_names(manifest: dict) -> None:
         raise ExportError("not a StrategyTestMockUp package (bad strategy id or entry file)")
 
 
-def read(path: Path) -> tuple[dict, dict[str, str], str]:
-    """(manifest, files, kind) of a bundle or zip; checks format and hashes."""
+def read(path: Path) -> tuple[dict, dict[str, str]]:
+    """(manifest, files) of an export; checks format and hashes."""
     path = Path(path)
     if path.suffix == ".zip":
-        with zipfile.ZipFile(path) as z:
-            names = z.namelist()
-            man_name = next((n for n in names if n.endswith("/manifest.json") and n.count("/") == 1), None)
-            if not man_name:
-                raise ExportError("not a StrategyTestMockUp package (manifest.json missing)")
-            root = man_name.split("/")[0]
-            manifest = json.loads(z.read(man_name))
-            _check_names(manifest)
-            if root != manifest["strategy"]["id"]:
-                raise ExportError("the package folder does not match the strategy id")
-            hashes = manifest.get("hashes", {})
-            inside = {n for n in names if not n.endswith("/")} - {man_name, f"{root}/README.md"}
-            for n in sorted(inside | {f"{root}/{f}" for f in hashes}):
-                f = n.removeprefix(f"{root}/")
-                if n not in inside:
-                    raise ExportError(f"{f} is missing from the package")
-                if hashes.get(f) != _sha(z.read(n)):
-                    raise ExportError(f"hash mismatch for {f}" if f in hashes else f"{n} is not listed in the manifest")
-            entry = manifest["strategy"]["entry_file"]
-            files = {entry: z.read(f"{root}/{entry}").decode("utf-8")}
-        kind = "zip"
-    else:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        files = doc.pop("files", {})
-        integrity = doc.pop("integrity", None)
-        manifest = doc
-        _check_names(manifest)
-        if integrity and integrity != _sha(json.dumps({**manifest, "files": files}, sort_keys=True, ensure_ascii=False)):
-            raise ExportError("bundle integrity check failed (the file was modified)")
-        kind = "bundle"
+        raise ExportError("zip packages are no longer supported: export the strategy again")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    files = doc.pop("files", {})
+    integrity = doc.pop("integrity", None)
+    manifest = doc
+    _check_names(manifest)
+    if integrity and integrity != _sha(json.dumps({**manifest, "files": files}, sort_keys=True, ensure_ascii=False)):
+        raise ExportError("bundle integrity check failed (the file was modified)")
     if manifest.get("format") != FORMAT:
         raise ExportError(f"unknown format {manifest.get('format')!r}")
     if manifest.get("format_version", 0) > FORMAT_VERSION:
@@ -584,7 +412,7 @@ def read(path: Path) -> tuple[dict, dict[str, str], str]:
     for f, text in files.items():
         if manifest.get("hashes", {}).get(f) != _sha(text):
             raise ExportError(f"hash mismatch for {f}")
-    return manifest, files, kind
+    return manifest, files
 
 
 def import_bundle(store, path: Path, new_id: str | None = None) -> str:
@@ -592,13 +420,10 @@ def import_bundle(store, path: Path, new_id: str | None = None) -> str:
     Loads the strategy, which runs its code: import only files you trust (hashes show changes, not who made it)."""
     from stm.strategies import registry, userstore
 
-    manifest, files, kind = read(path)
+    manifest, files = read(path)
     st = manifest["strategy"]
     sid = new_id or st["id"]
     code = files[st["entry_file"]]
-    if kind == "zip" and st["entry_file"].endswith(".py"):
-        code = code.replace("from stm_runtime.library_common import", "from stm.strategies.library._common import")
-        code = re.sub(r"(?m)^(\s*)from stm_runtime import ", r"\1from stm import ", code)
     if sid != st["id"]:
         code = re.sub(r"""(\bid\s*[:=]\s*["']?)""" + re.escape(st["id"]) + r"""(["']?)""", rf"\g<1>{sid}\g<2>", code, count=1)
     userstore.create(store, sid, kind_=st["kind"], content=code)
@@ -624,57 +449,13 @@ def verify(store, path: Path, check=None) -> dict:
 
 def verify_here(store, path: Path) -> dict:
     """`verify` in this process: only for the worker."""
-    manifest, files, kind = read(path)
+    manifest, files = read(path)
     rep = manifest["reproduce"]
-    with tempfile.TemporaryDirectory(prefix="stm_verify_", ignore_cleanup_errors=True) as tmp:
-        strategy = _strategy_from_zip(path, manifest, tmp) if kind == "zip" else instantiate(manifest, files)
-        got = reference_backtest(store, manifest, files, strategy=strategy)["expected"]
+    got = reference_backtest(store, manifest, files)["expected"]
     want = rep["expected"]
     diffs = {k: (want[k], got[k]) for k in want if abs(float(want[k]) - float(got[k])) > 1e-6}
-    return {"ok": not diffs, "kind": kind, "strategy": manifest["strategy"]["frozen_as"], "expected": want, "got": got,
+    return {"ok": not diffs, "strategy": manifest["strategy"]["frozen_as"], "expected": want, "got": got,
             "differences": diffs}
-
-
-def _strategy_from_zip(path: Path, manifest: dict, tmp: str):
-    """Load the strategy through the zip's own vendored stm_runtime (extracted to tmp) and adapt its signals."""
-    import importlib
-
-    from stm.strategies import signals as app_signals
-
-    with zipfile.ZipFile(path) as z:
-        z.extractall(tmp)
-    root = Path(tmp) / manifest["strategy"]["id"]
-    for name in [n for n in sys.modules if n == "stm_runtime" or n.startswith("stm_runtime.")]:
-        del sys.modules[name]
-    sys.path.insert(0, str(root))
-    try:
-        rt = importlib.import_module("stm_runtime")
-        inner = rt.load(root)
-    finally:
-        sys.path.remove(str(root))
-
-    class Adapter:
-        """Duck-typed strategy for the app's engine: converts runtime signals to app signals."""
-
-        def __init__(self, s):
-            self.s = s
-            self.id, self.version = s.id, s.version
-            self.param_values = s.param_values
-            self.run_label = self.label = getattr(s, "run_label", s.id)
-            self.family = getattr(s, "family", "other")
-
-        def init(self, ctx):
-            self.s.init(ctx)
-
-        def on_bar(self, ctx):
-            out = []
-            for sig in self.s.on_bar(ctx) or []:
-                from dataclasses import asdict
-                cls = getattr(app_signals, type(sig).__name__)
-                out.append(cls(**asdict(sig)))
-            return out
-
-    return Adapter(inner)
 
 
 def schema() -> dict:

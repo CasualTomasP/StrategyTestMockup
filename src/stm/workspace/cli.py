@@ -1078,7 +1078,6 @@ def _plain_id(name: str) -> bool:
 
 @strategy_app.command("export")
 def strategy_export(sid: str = typer.Argument(..., help="Strategy id (user or library)."),
-                    fmt: str = typer.Option("zip", "--format", help="zip (Python package, read by Perun) or bundle (.stm.json)."),
                     preset: Optional[str] = typer.Option(None, "--preset", help="Freeze a saved preset instead of the current params."),
                     risk: bool = typer.Option(True, "--risk/--no-risk", help="Include the risk profile."),
                     profile: str = typer.Option("Normal", "--profile"),
@@ -1086,10 +1085,10 @@ def strategy_export(sid: str = typer.Argument(..., help="Strategy id (user or li
                     report: bool = typer.Option(True, "--report/--no-report", help="Attach the latest robustness report."),
                     run_log: bool = typer.Option(False, "--run-log", help="Include the strategy's run-log rows."),
                     home: Optional[Path] = HomeOpt) -> None:
-    """Export a strategy for the paper-trading integration (exports/strategy/)."""
+    """Export a strategy as one .stm.json file (exports/strategy/)."""
     from stm.workspace import export as ex
 
-    opts = ex.ExportOptions(format=fmt, preset=preset, include_risk=risk, include_report=report,
+    opts = ex.ExportOptions(preset=preset, include_risk=risk, include_report=report,
                             include_run_log=run_log, profile=profile, timeframe=timeframe)
     try:
         path = ex.export(_store(home), sid, opts)
@@ -1099,7 +1098,7 @@ def strategy_export(sid: str = typer.Argument(..., help="Strategy id (user or li
 
 
 @strategy_app.command("import")
-def strategy_import(file: Path = typer.Argument(..., help=".stm.json bundle or .zip package."),
+def strategy_import(file: Path = typer.Argument(..., help="An exported .stm.json file."),
                     new_id: Optional[str] = typer.Option(None, "--as", help="Import under a new id."),
                     home: Optional[Path] = HomeOpt) -> None:
     """Import an exported strategy into your strategies (frozen values become preset @imported).
@@ -1115,7 +1114,7 @@ def strategy_import(file: Path = typer.Argument(..., help=".stm.json bundle or .
 
 
 @strategy_app.command("verify")
-def strategy_verify(file: Path = typer.Argument(..., help=".stm.json bundle or .zip package."),
+def strategy_verify(file: Path = typer.Argument(..., help="An exported .stm.json file."),
                     home: Optional[Path] = HomeOpt) -> None:
     """Reload an export and re-run its reference backtest; it must reproduce the recorded result.
 
@@ -1128,9 +1127,9 @@ def strategy_verify(file: Path = typer.Argument(..., help=".stm.json bundle or .
     except (ex.ExportError, ValueError, LookupError, OSError) as exc:
         _fail(str(exc))
     if r["ok"]:
-        typer.secho(f"✓ {r['strategy']} ({r['kind']}) reproduces the reference backtest: {r['got']}", fg=typer.colors.GREEN)
+        typer.secho(f"✓ {r['strategy']} reproduces the reference backtest: {r['got']}", fg=typer.colors.GREEN)
     else:
-        typer.secho(f"✗ {r['strategy']} ({r['kind']}) differs: {r['differences']}", fg=typer.colors.RED)
+        typer.secho(f"✗ {r['strategy']} differs: {r['differences']}", fg=typer.colors.RED)
         raise typer.Exit(1)
 
 

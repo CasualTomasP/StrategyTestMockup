@@ -7,8 +7,6 @@
   const $ = (id) => document.getElementById(id);
   const S = { schema: null, profiles: [], name: null, saved: null, work: null, sel: "sizing_method", tab: "rule", instr: null, ghost: null, cap: 10000, run: null, blocked: [] };
   let instr = null;                                       // Shares | Shares CFD | Forex: the rows below are the ones that apply to it
-  let builtin = null;                                     // the segmented switch of the built-in profiles
-  const BUILTIN = ["Conservative", "Normal", "Aggressive"];
 
   // group -> [name on this screen, column, drawing]
   const GROUPS = { sizing: ["Sizing", 0, 0], per_trade: ["Per trade", 0, 0], portfolio: ["Open trades", 0, 1], loss_limits: ["Losing streaks", 1, 2], execution: ["Costs", 1, 3], volatility: ["Volatility", 1, 0] };
@@ -52,13 +50,8 @@
   }
 
   function renderProfiles() {
-    const mine = S.profiles.filter((p) => !BUILTIN.includes(p.name)), own = mine.some((p) => p.name === S.name);
-    $("builtin").innerHTML = BUILTIN.map((n) => `<button type="button" class="zbtn" role="radio" data-v="${n}">${n}</button>`).join("");
-    builtin.set(S.name);
-    if (own) $("builtin").firstElementChild.tabIndex = 0;       // nothing checked: keep the group reachable by keyboard
-    $("mine").hidden = !mine.length;
-    $("del").disabled = !own;
-    $("mine").innerHTML = `<option value="" disabled${own ? "" : " selected"}>My profiles</option>` + mine.map((p) => `<option${p.name === S.name ? " selected" : ""}>${fmt.esc(p.name)}</option>`).join("");
+    $("mine").innerHTML = S.profiles.map((p) => `<option value="${fmt.esc(p.name)}"${p.name === S.name ? " selected" : ""}>${fmt.esc(p.name)}${p.name === "Normal" ? " (default)" : ""}</option>`).join("");
+    $("del").disabled = S.name === "Normal";
   }
 
   async function switchTo(name) {
@@ -143,15 +136,15 @@
   /* ---------- dock: the picked rule, costs, metrics, blocked trades ---------- */
   function field(r, p) {
     const at = `data-rule="${r.key}" data-p="${p.name}"`, [label, from, to, step, unit] = FIELDS[`${r.key}.${p.name}`] || [p.label || p.name];
-    const v = bag(r.key, p.name)[p.name], aria = `aria-label="${fmt.esc(`${r.label}: ${label}`)}"`, name = `<span class="fl">${fmt.esc(label)}</span>`;
+    const v = bag(r.key, p.name)[p.name], aria = `aria-label="${fmt.esc(`${r.label}: ${label}`)}"`, name = `<span class="fl">${fmt.esc(label)}${unit ? ` [${unit}]` : ""}</span>`;
     if (p.type === "choice") {
       return `<div class="rf wide">${name}<div class="row seg bar" role="radiogroup" ${at} ${aria}>${p.options.map((o) =>
         `<button type="button" class="zbtn" role="radio" data-v="${o}">${fmt.esc(CHOICES[o] || o)}</button>`).join("")}</div></div>`;
     }
     if (p.type === "swap") return `<label class="rf wide">${name}<input class="fld grow1" data-swap="1" ${at} ${aria} placeholder="EURUSD=-5.2, USDJPY=1" value="${fmt.esc(swapText(v))}"></label>`;
-    if (p.type === "bool") return `<label class="rf">${name}<input type="checkbox" role="switch" class="sw" ${at}${v ? " checked" : ""}></label>`;
+    if (p.type === "bool") return `<label class="rf"><input type="checkbox" role="switch" class="sw" ${at}${v ? " checked" : ""}>${name}</label>`;
     return `<div class="rf${step ? " pill" : ""}">${step ? `<input type="range" class="rng" ${at} ${aria} min="${from}" max="${to}" step="${step}">` : ""}${name}
-      <input class="fld num" inputmode="decimal" ${at} ${aria}><span class="unit">${unit || ""}</span></div>`;
+      <input class="fld num" inputmode="decimal" ${at} ${aria}></div>`;
   }
 
   const swapText = (v) => Object.entries(v).map(([a, b]) => `${a}=${b}`).join(", ");
@@ -162,7 +155,7 @@
       `<span class="sub">${{ metrics: "Shown in backtest results", blocked: S.run ? `Run ${fmt.esc(S.run)}` : "" }[S.tab] || ""}</span>`;
     const box = $("dock"), r = ruleOf(S.sel);
     if (S.tab === "rule") {
-      box.innerHTML = `<div class="row dockhead"><h2>${fmt.esc(r.label)}</h2><span class="sub" id="rule-state"></span></div><div class="fields">${r.params.filter((p) => p.name in bag(r.key) || p.name !== "commission_per_lot").map((p) => field(r, p)).join("")}</div>`;
+      box.innerHTML = `<div class="row dockhead"><h2>${fmt.esc(r.label)}</h2><span class="sub" id="rule-state"></span></div><div class="fields one">${r.params.filter((p) => p.name in bag(r.key) || p.name !== "commission_per_lot").map((p) => field(r, p)).join("")}</div>`;
       box.querySelectorAll("[role=radiogroup]").forEach((g) => { g.stm = seg(g, (v) => setParam(g.dataset.p, v)); });
     } else if (S.tab === "metrics") {
       box.innerHTML = `<div class="fields">${S.schema.metrics.map((m) => `<label class="rf" data-tip="${fmt.esc(m.hint)}"><input type="checkbox" role="switch" class="sw" data-metric="${m.key}"${S.work.metrics[m.key] ? " checked" : ""}>${fmt.esc(m.label)}</label>`).join("")}</div>`;
@@ -178,7 +171,7 @@
     $("rule-state").textContent = bad && r.key === "drawdown_tiers" ? "Each level must be deeper than the one before" : r.kind ? "" : r.always_on ? "Always on" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
     $("dock").querySelectorAll("[data-p]").forEach((el) => {
       const p = el.dataset.p, v = p === "method" ? method(c) : bag(r.key, p)[p];
-      el.closest(".rf").classList.toggle("off", !live || unused(c, r.key, p));
+      el.closest(".rf").hidden = !live || (unused(c, r.key, p) && !(r.key === "fx_commission" && p !== "commission_per_lot"));      // an older per lot profile needs the bps fields to switch
       el.closest(".rf").classList.toggle("bad", bad && ["tier1_dd", "tier2_dd", "kill_dd"].includes(p));
       if (el.stm) { el.stm.set(v); el.querySelectorAll("button").forEach((b) => { b.disabled = !live; }); return; }
       el.disabled = !live;
@@ -345,7 +338,6 @@
   }
 
   document.addEventListener("DOMContentLoaded", async () => {
-    builtin = seg($("builtin"), (v) => switchTo(v).catch((e) => toast(e.message, true)));
     $("mine").addEventListener("change", () => switchTo($("mine").value).catch((e) => toast(e.message, true)));
     instr = seg($("instr"), setInstr);
     wire();

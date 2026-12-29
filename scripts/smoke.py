@@ -159,14 +159,14 @@ def main() -> int:
         r = stm("run", "ema_cross_rsi", "-m", mid, home=home)
         check("backtest run + report", r.returncode == 0 and any((home / "db" / "runs").glob("r-*/report.html")),
               r.stderr[-300:])
-        r = stm("strategy", "export", "donchian_breakout", "--format", "bundle", home=home)     # library strategy -> bundle
-        check("library strategy export (bundle)", r.returncode == 0
-              and len(list((home / "exports" / "strategy").glob("*.stm.json"))) == 1, r.stderr[-300:])
-        r = stm("strategy", "export", "ema_cross_rsi", "--format", "zip", home=home)
-        z = list((home / "exports" / "strategy").glob("*.zip"))
-        check("strategy export (zip)", r.returncode == 0 and len(z) == 1, r.stderr[-300:])
-        if z:
-            r = stm("strategy", "verify", str(z[0]), home=home)
+        r = stm("strategy", "export", "donchian_breakout", home=home)     # library strategy
+        done = list((home / "exports" / "strategy").glob("*.stm.json"))
+        check("library strategy export", r.returncode == 0 and len(done) == 1, r.stderr[-300:])
+        r = stm("strategy", "export", "ema_cross_rsi", home=home)
+        new = [p for p in (home / "exports" / "strategy").glob("*.stm.json") if p not in done]
+        check("strategy export", r.returncode == 0 and len(new) == 1, r.stderr[-300:])
+        if new:
+            r = stm("strategy", "verify", str(new[0]), home=home)
             check("export reproduces reference backtest", r.returncode == 0, (r.stdout + r.stderr)[-300:])
         r = stm("robust", "ma_cross", "--markets", "3", "--tests", "multiverse,null,costs", home=home)
         check("robustness suite (process pool)", r.returncode == 0 and any((home / "db" / "robustness").glob("rb-*/report.html")),

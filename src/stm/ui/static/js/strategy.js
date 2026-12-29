@@ -342,7 +342,7 @@
   async function exportStrategy() {
     await busy($("export"), async () => {
       const r = await api.post(`/api/strategies/${encodeURIComponent(S.cur.id)}/export`, {
-        format: $("fmt").value, timeframe: $("tfx").value || null, preset: $("freeze").value || null, include_risk: $("inclrisk").checked,
+        timeframe: $("tfx").value || null, preset: $("freeze").value || null, include_risk: $("inclrisk").checked,
         include_report: $("inclrep").checked, include_run_log: $("incllog").checked });
       toast(`Exported ${r.file}`);
     });

@@ -3,12 +3,10 @@
 {% block body %}
 <div class="bench">
   <header class="topbar">
-    <h1>Setup</h1>
+    <h1 class="sr-only">Setup</h1>
     <div class="row seg bar" id="setup-tab" role="radiogroup" aria-label="Setup section">
       <button class="zbtn on" type="button" role="radio" aria-checked="true" data-v="database">Database</button><button class="zbtn" type="button" role="radio" aria-checked="false" tabindex="-1" data-v="mcp">MCP</button>
     </div>
-    <span class="grow1"></span>
-    <button type="button" class="mcp-pill on" id="hints-pill" aria-pressed="true"><span class="mcp-dot"></span>Hints</button>
   </header>
   <main class="work" id="pane-database">
     <section class="setcol" id="st-data" aria-labelledby="h-st">

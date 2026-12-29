@@ -31,7 +31,6 @@
     if (t.h) return [plural(t.h, "hour"), "Intraday"];
     return [t.y < 1 ? plural(Math.round(t.y * 12), "month") : plural(t.y, "year"), "Daily"];
   }
-  const stopShort = (t) => (t.d ? ({ 5: "1W", 10: "2W", 21: "1M", 63: "3M" }[t.d] || `${t.d}d`) : t.h ? `${t.h}h` : t.y < 1 ? `${Math.round(t.y * 12)}M` : `${t.y}Y`);
   const isIntraweek = () => !!stop().d;
   const sessions = () => stop().d || 1;
   const hasBars = () => isReal() && !!stop().y;                        // real data with a length in years
@@ -77,7 +76,7 @@
     $("preset").value = syn.some((p) => p.name === keep) ? keep : isFx() ? "fx_majors" : "realistic";
   }
 
-  /* the slider: stops of the asset class, text value, spelled-out aria-valuetext, three decorative stop labels */
+  /* the slider: stops of the asset class, text value, spelled-out aria-valuetext */
   function drawSlider(reset) {
     const st = stops(), len = $("len");
     if (reset || !lastStop) { len.max = st.length - 1; len.value = defaultStop(st); }
@@ -91,18 +90,13 @@
     const [w, type] = stopWords(stop());
     $("len-val").textContent = `${w} · ${fiveMin() ? "5 min" : type}`;
     len.setAttribute("aria-valuetext", `${w}, ${type}`);
-    const at = (i) => (i / (st.length - 1)) * 100;
-    const mk = (i, css, txt) => `<span style="position:absolute;${css}">${txt || stopShort(st[i])}</span>`;
-    const mid = st.findIndex((t) => (isFx() ? t.d : t.y));
-    $("len-lbls").innerHTML = mk(0, "left:0", isFx() ? "Hours" : "Intraweek")
-      + (mid > 0 ? mk(mid, `left:${at(mid)}%;transform:translateX(-50%)`, isFx() ? "Sessions" : "Daily") : "") + mk(st.length - 1, "right:0");
   }
 
   /* one function decides which controls show (the per-state table in docs/knowledge.md section 19) */
   function panelState() {
     seg_asset.set(ST.asset);
     seg_src.set(ST.source);
-    seg_bars.set(ST.bars);
+    $("five-min").checked = ST.bars === "5Min";
     drawSlider(false);                 // first: the slider may still sit on a stop this source hides
     $("bars-line").hidden = !hasBars();
     const real = isReal(), fx = isFx(), week = isIntraweek(), p = realPreset();
@@ -636,7 +630,7 @@
       { label: "Delete market", danger: true, run: deleteMarkets }];
   }
 
-  let seg_asset, seg_src, seg_bars;
+  let seg_asset, seg_src;
   function onAsset() {
     saveState();
     fillPresets();
@@ -650,7 +644,7 @@
   document.addEventListener("DOMContentLoaded", async () => {
     seg_asset = seg($("seg-asset"), (v) => { if (v !== ST.asset) { ST.asset = v; onAsset(); } });
     seg_src = seg($("seg-src"), (v) => { ST.source = v; saveState(); panelState(); });
-    seg_bars = seg($("seg-bars"), (v) => { ST.bars = v; saveState(); panelState(); });
+    $("five-min").addEventListener("change", (e) => { ST.bars = e.target.checked ? "5Min" : "1Day"; saveState(); panelState(); });
     $("len").addEventListener("input", () => { drawSlider(false); realInfo(); drawDays(); genState(); });
     $("gen").addEventListener("click", generate);
     newSeed();
@@ -674,7 +668,7 @@
     $("end-day").addEventListener("change", () => { $("end-day").dataset.picked = "1"; genState(); });
     StockData.init(() => presets);
     loadingState();
-    seg_asset.set(ST.asset); seg_src.set(ST.source); seg_bars.set(ST.bars);
+    seg_asset.set(ST.asset); seg_src.set(ST.source);
     drawSlider(true);
     wireChart();
     try { await loadPresets(); await loadDays(); await loadSaved(); } catch (e) { toast(e.message, true); }
