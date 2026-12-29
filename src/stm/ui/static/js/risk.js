@@ -138,7 +138,7 @@
     const at = `data-rule="${r.key}" data-p="${p.name}"`, [label, from, to, step, unit] = FIELDS[`${r.key}.${p.name}`] || [p.label || p.name];
     const v = bag(r.key, p.name)[p.name], aria = `aria-label="${fmt.esc(`${r.label}: ${label}`)}"`, name = `<span class="fl">${fmt.esc(label)}${unit ? ` [${unit}]` : ""}</span>`;
     if (p.type === "choice") {
-      return `<div class="rf wide">${name}<div class="row seg bar" role="radiogroup" ${at} ${aria}>${p.options.map((o) =>
+      return `<div class="rf wide"><div class="row seg bar" role="radiogroup" ${at} ${aria}>${p.options.map((o) =>
         `<button type="button" class="zbtn" role="radio" data-v="${o}">${fmt.esc(CHOICES[o] || o)}</button>`).join("")}</div></div>`;
     }
     if (p.type === "swap") return `<label class="rf wide">${name}<input class="fld grow1" data-swap="1" ${at} ${aria} placeholder="EURUSD=-5.2, USDJPY=1" value="${fmt.esc(swapText(v))}"></label>`;
@@ -149,10 +149,16 @@
 
   const swapText = (v) => Object.entries(v).map(([a, b]) => `${a}=${b}`).join(", ");
 
-  function renderDock() {
+  /* the blocked trades are one of the metrics: switched off there, their tab is gone too */
+  function renderTabs() {
     const n = S.blocked.filter((r) => r.action === "blocked").length;
-    $("tabs").innerHTML = Object.entries(TABS).map(([k, l]) => `<button type="button" class="zbtn" data-tab="${k}" data-tip="${fmt.esc(TAB_HINT[k])}" aria-pressed="${k === S.tab}">${l}${k === "blocked" && S.run ? ` ${n}` : ""}</button>`).join("") +
+    $("tabs").innerHTML = Object.entries(TABS).filter(([k]) => k !== "blocked" || S.work.metrics.blocked).map(([k, l]) => `<button type="button" class="zbtn" data-tab="${k}" data-tip="${fmt.esc(TAB_HINT[k])}" aria-pressed="${k === S.tab}">${l}${k === "blocked" && S.run ? ` ${n}` : ""}</button>`).join("") +
       `<span class="sub">${{ metrics: "Shown in backtest results", blocked: S.run ? `Run ${fmt.esc(S.run)}` : "" }[S.tab] || ""}</span>`;
+  }
+
+  function renderDock() {
+    if (S.tab === "blocked" && !S.work.metrics.blocked) S.tab = "rule";
+    renderTabs();
     const box = $("dock"), r = ruleOf(S.sel);
     if (S.tab === "rule") {
       box.innerHTML = `<div class="row dockhead"><h2>${fmt.esc(r.label)}</h2><span class="sub" id="rule-state"></span></div><div class="fields one">${r.params.filter((p) => p.name in bag(r.key) || p.name !== "commission_per_lot").map((p) => field(r, p)).join("")}</div>`;
@@ -168,7 +174,7 @@
     if (S.tab !== "rule") return;
     const c = conf(S.work), r = ruleOf(S.sel), on = c.on[r.key], bad = tiersBroken(c);
     const live = on || (r.key === "kelly" && c.v.sizing_method.method === "fractional_kelly");         // the engine reads these also when the rule is off
-    $("rule-state").textContent = bad && r.key === "drawdown_tiers" ? "Each level must be deeper than the one before" : r.kind ? "" : r.always_on ? "Always on" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
+    $("rule-state").textContent = bad && r.key === "drawdown_tiers" ? "Each level must be deeper than the one before" : r.kind || r.always_on ? "" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
     $("dock").querySelectorAll("[data-p]").forEach((el) => {
       const p = el.dataset.p, v = p === "method" ? method(c) : bag(r.key, p)[p];
       el.closest(".rf").hidden = !live || (unused(c, r.key, p) && !(r.key === "fx_commission" && p !== "commission_per_lot"));      // an older per lot profile needs the bps fields to switch
@@ -268,7 +274,7 @@
     dock.addEventListener("change", (e) => {
       const el = e.target;
       if (el.dataset.swap) editSwap(el);
-      else if (el.dataset.metric) { S.work.metrics[el.dataset.metric] = el.checked; renderHeader(); }
+      else if (el.dataset.metric) { S.work.metrics[el.dataset.metric] = el.checked; renderHeader(); renderTabs(); }
       else if (el.type === "checkbox") setParam(el.dataset.p, el.checked);
       else if (el.dataset.p && el.type !== "range") editNumber(el);
     });
@@ -321,7 +327,7 @@
     S.blocked = await api.get(`/api/runs/${encodeURIComponent(runId)}/blocked`);
     S.run = runId;
     if (S.tab === "blocked") renderDock();
-    else $("tabs").querySelector('[data-tab="blocked"]').textContent = `Blocked ${S.blocked.filter((r) => r.action === "blocked").length}`;      // no rebuild: it would drop focus
+    else if (S.work.metrics.blocked) $("tabs").querySelector('[data-tab="blocked"]').textContent = `Blocked ${S.blocked.filter((r) => r.action === "blocked").length}`;      // no rebuild: it would drop focus
   }
 
   function blockedHtml() {

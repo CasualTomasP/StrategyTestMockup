@@ -61,7 +61,7 @@
     ["fx", "swap", "financing", "Swap", "Points per lot per night at 17:00 New York, three times on Wednesday. Minus = you pay.", [{ name: "swap_long_pts", type: "swap" }, { name: "swap_short_pts", type: "swap" }]],
   ].map(([kind, name, replaces, label, hint, params]) => ({ key: `${kind}_${name}`, kind, replaces, group: replaces ? "execution" : "sizing", label, hint, params, always_on: true }));
   const CHOICES = { fixed_fractional: "Fixed %", volatility_target: "Vol target", fixed_notional: "Fixed $", fractional_kelly: "Kelly",
-    atr: "ATR", fixed_pct: "Fixed %", structure: "Swing", pct: "Percent", per_share: "Per share", day: "Day", week: "Week" };
+    atr: "ATR", fixed_pct: "Fixed %", structure: "Swing", pct: "Percent", per_share: "Per share", day: "Per day", week: "Per week" };
   const pct = (v) => num(v.pct) + " %";
   /* a fixed % with risk per trade off is what the engine sizes as a fixed amount */
   const method = (c) => (c.v.sizing_method.method === "fixed_fractional" && !c.on.risk_per_trade ? "fixed_notional" : c.v.sizing_method.method);

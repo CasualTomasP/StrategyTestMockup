@@ -168,7 +168,6 @@
     selected.forEach((k) => { if (st.cells[k] && !st.cells[k].open) selected.delete(k); });
     $("fx-empty").hidden = !(!st.rows.length && !st.waiting && !job);
     $("fx-quality").disabled = !st.rows.some((r) => r.status !== "failed");
-    $("fx-del-ticks").hidden = !(tf === "T" && st.rows.some((r) => r.tf === "T"));
     $("fx-older").hidden = tf !== "M1" || first <= 2000;
     $("fx-newer").hidden = tf !== "M1" || first >= 2020;
     $("fx-year").hidden = tf !== "T";
@@ -221,11 +220,6 @@
     $("fx-quality").addEventListener("click", quality);
     $("fx-go").addEventListener("click", start);
     $("fx-cancel").addEventListener("click", () => { if (job) api.del(`/api/jobs/${job.id}`).catch((e) => toast(e.message, true)); });
-    $("fx-del-ticks").addEventListener("click", async () => {
-      if (!await STM.ask({ title: "Delete all tick data?", body: "<div>Bar data stays.</div>", confirmLabel: "Delete", danger: true })) return;
-      try { await api.del("/api/data/fine?asset=forex"); } catch (e) { toast(e.message, true); }
-      refresh();
-    });
     const g = $("fx-grid");
     g.addEventListener("click", (e) => {
       const b = e.target.closest("button");

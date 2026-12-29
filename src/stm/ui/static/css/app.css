@@ -84,14 +84,15 @@ select.fld { text-overflow: ellipsis; }
 .fld:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* slider: the whole pill is the range input, the fill is the shadow of its 2px thumb */
 .pill { position: relative; display: flex; align-items: center; gap: 8px; height: 30px; box-sizing: border-box; padding: 0 5px 0 14px; overflow: hidden;
-  border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 12px; transition: border-color .15s; }
+  border: 1px solid var(--border); border-radius: 999px; font-size: 12px;
+  background: radial-gradient(90% 220% at 25% 0, rgba(96, 165, 250, .14), transparent 75%), var(--surface); transition: border-color .15s; }
 .pill:hover { border-color: var(--faint); }
 .pill:has(.rng:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pill .rng { appearance: none; -webkit-appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; outline: none; cursor: ew-resize; }
 .pill .rng:disabled { cursor: default; }
 .pill .rng::-webkit-slider-runnable-track { height: 100%; }
-.pill .rng::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 16px; margin-top: 6px; border-radius: 1px; background: rgba(226, 232, 240, .45);
-  box-shadow: -1202px 0 0 1200px rgba(148, 163, 184, .14); }
+.pill .rng::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 16px; margin-top: 6px; border-radius: 1px; background: rgba(147, 197, 253, .7);
+  box-shadow: -1202px 0 0 1200px rgba(96, 165, 250, .2); }
 .pill .fl, .pill #len-val { position: relative; pointer-events: none; white-space: nowrap; }
 .pill .fl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .pill #len-val { padding-right: 9px; }
 .btn { height: 36px; border: 0; border-radius: 6px; background: var(--text); color: var(--bg); font: inherit; font-size: 13px;

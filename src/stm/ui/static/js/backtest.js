@@ -333,7 +333,7 @@
       b.textContent = b.textContent.replace(/ [▲▼]$/, "") + (on ? (sort.dir > 0 ? " ▲" : " ▼") : "");
     });
     const action = !none ? "" : none.code === "intraday" ? ` <button type="button" class="linkbtn" data-act="market">Pick a market</button>`
-      : none.code === "blocked" && S.shown.run_id ? ` <a href="/robustness/risk?run=${S.shown.run_id}">See blocked</a>` : "";
+      : none.code === "blocked" && S.shown.run_id && ((S.shown.summary.risk_metrics || {}).shown || {}).blocked !== false ? ` <a href="/robustness/risk?run=${S.shown.run_id}">See blocked</a>` : "";
     const short = ((S.shown.summary.market || {}).regimes || {}).too_short;       // under 60 days no regime is known
     const state = (g) => (short || !g ? "–" : `<span class="sq" style="background:${SVGCharts.REGIME[g] || "#3f3f46"}"></span>${fmt.esc(g[0].toUpperCase() + g.slice(1))}`);
     const inR = (v, text) => (v === null ? `<span data-tip="No R: this trade had no stop, so its risk is unknown.">–</span>` : text(v));

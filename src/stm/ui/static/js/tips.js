@@ -147,8 +147,8 @@
       ["#st-go", "Download what is missing or picked."], ["#st-cancel, #fx-cancel", "Stop. Finished files are kept."],
       ["#fx-older", "Show 5 more years back."], ["#fx-newer", "Show only the years since 2020 again."],
       ["#fx-go", "Download the picked cells and import them."], ["#fx-quality", "Gaps, duplicates and price checks of everything imported."],
-      ["#fx-year", "Year shown in the grid."], ["#fx-del-ticks", "Delete every downloaded forex tick month."],
-      ["#tick-del-all", "Delete every downloaded tick day."], ["#data-info", "What is downloaded and what is missing."],
+      ["#fx-year", "Year shown in the grid."],
+      ["#data-info", "What is downloaded and what is missing."],
     ],
     risk: [
       ["#instr .zbtn", { Shares: "This profile trades stocks as shares.", "Shares CFD": "This profile trades stocks as CFDs: leverage, overnight financing and CFD costs.", Forex: "What forex markets use. They always do, so this only changes the view." }],

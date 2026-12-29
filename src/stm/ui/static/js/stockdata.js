@@ -99,7 +99,6 @@
     $("tick-grid").innerHTML = weeks.length ? html : `<div class="empty">No days to download.</div>`;
     const back = held && $("tick-grid").querySelector(`[data-day="${held}"]`);
     if (back) back.focus({ preventScroll: true });
-    $("tick-del-all").hidden = !rows.length || !!job;
     const r = have.get(shown);
     $("tick-card").innerHTML = r ? `<div class="status-line"><span class="st-dot ${r.symbols >= want ? "Pass" : "Watch"}" aria-hidden="true"></span><span>${dayText(r.day)}</span>
       <span class="sub" style="padding-left:8px">${plural(r.symbols, "stock")}</span>${job ? "" : `<button class="linkbtn" type="button" id="tick-del">Delete</button>`}</div>` : "";
@@ -107,8 +106,8 @@
   }
 
   async function del(day) {
-    if (!await STM.ask({ title: day ? `Delete tick data for ${dayText(day)}?` : "Delete all tick data?", body: "<div>Bar data stays.</div>", confirmLabel: "Delete", danger: true })) return;
-    try { await api.del(`/api/data/fine?asset=stocks${day ? `&day=${day}` : ""}`); } catch (e) { toast(e.message, true); }
+    if (!await STM.ask({ title: `Delete tick data for ${dayText(day)}?`, body: "<div>Bar data stays.</div>", confirmLabel: "Delete", danger: true })) return;
+    try { await api.del(`/api/data/fine?asset=stocks&day=${day}`); } catch (e) { toast(e.message, true); }
     await load();
   }
 
@@ -187,7 +186,6 @@
       if (b.dataset.state !== "ok" && !picked.delete(d)) picked.add(d);
       show();
     });
-    $("tick-del-all").addEventListener("click", () => del(null));
     $("st-go").addEventListener("click", download);
     $("st-cancel").addEventListener("click", () => { if (job && job.id) api.del(`/api/jobs/${job.id}`).catch((e) => toast(e.message, true)); });
   }
