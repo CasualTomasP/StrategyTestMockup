@@ -109,9 +109,9 @@ def risk_sweep(si: SuiteInput, *, paths: int = 2000) -> TestResult:
     if tested is None:                                        # a saved run's older or overridden profile
         tested = si.profile
         profiles.append(tested)
-    if tested.fx["leverage"]:                                 # same leverage for all: only the rules differ
-        for p in profiles:
-            p.set("fx", "leverage", tested.fx["leverage"])
+    for p in profiles:                                        # same leverage for all: only the rules differ
+        for kind in ("cfd", "fx"):
+            p.set(kind, "leverage", getattr(tested, kind)["leverage"])
     res = si.run([si.job(profile=p.to_dict(), keep=("daily",), tag=p.label) for p in profiles], "risk sweep")
     stored = {p.label for p in profiles if p is not tested}
     names = [p.label + (" (this run)" if p is tested and p.label in stored else "") for p in profiles]

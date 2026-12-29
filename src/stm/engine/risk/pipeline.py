@@ -56,8 +56,6 @@ class PortfolioView:
     holdings: dict[str, Holding]
     pending: list[tuple[str, float, float]]     # (symbol, signed notional, risk) of unfilled entries
     closed_r: list[float]                        # R of closed trades so far (Kelly)
-    margin_used: float = 0.0                     # CFD / FX: margin of the open positions
-    margin_rate: float = 0.0                     # CFD / FX: initial margin as a share of the notional (0 = shares)
 
 
 @dataclass
@@ -79,7 +77,7 @@ class RiskEngine:
     def __init__(self, profile: RiskProfile, starting_equity: float, *, fractional_shares: bool | None = None,
                  lot_step: float | None = None, leverage: float = 0.0):
         self.p = profile
-        self.lev = leverage or 1.0                    # FX: the four size limits x this; loss limits stay
+        self.lev = leverage or 1.0                    # CFD / FX: the size limits x this; loss limits stay. Shares: 1
         self.lot_step = lot_step                      # FX: sizes are whole multiples of this many units
         self.fractional = (profile.get("sizing_method", "fractional_shares")
                            if fractional_shares is None else fractional_shares)
@@ -267,7 +265,7 @@ class RiskEngine:
             if q * entry_a <= room + EPS:
                 return q
             new_q = self._round(max(room, 0.0) / entry_a)
-            d.actions.append(("shrunk", rule, f"{label}: {q:g} → {new_q:g}"))
+            d.actions.append(("shrunk", rule, f"{label}: {self._size(q)} → {self._size(new_q)}"))
             return new_q
 
         if p.on("max_position"):
@@ -289,30 +287,25 @@ class RiskEngine:
                         group.append(other)
             label = "per-symbol cap" if len(group) == 1 else f"per-symbol cap (correlated with {', '.join(group[1:])})"
             qty = cap_value(qty, p.get("max_per_symbol", "pct") / 100.0 * eq * self.lev, group_value, "max_per_symbol", label)
-        if p.on("leverage_cap"):
-            qty = cap_value(qty, p.get("leverage_cap", "x") * eq * self.lev, gross, "leverage_cap", "leverage cap")
+        # always on: shares are bought with own money, CFD / FX with margin 1 / leverage
+        qty = cap_value(qty, eq * self.lev, gross, "leverage_cap", f"leverage {self.lev:g}x" if self.lev > 1 else "own money")
         if p.on("gross_net"):
             gn = p.rules["gross_net"]
             qty = cap_value(qty, gn["gross_pct"] / 100.0 * eq * self.lev, gross, "gross_net", "gross exposure")
             room_net = gn["net_pct"] / 100.0 * eq * self.lev - net * direction
             if qty * entry_a > room_net + EPS:
                 new_q = self._round(max(room_net, 0.0) / entry_a)
-                d.actions.append(("shrunk", "gross_net", f"net exposure: {qty:g} → {new_q:g}"))
+                d.actions.append(("shrunk", "gross_net", f"net exposure: {self._size(qty)} → {self._size(new_q)}"))
                 qty = new_q
         if p.on("max_heat") and rps > 0:
             room = p.get("max_heat", "pct") / 100.0 * eq - heat
             if qty * rps > room + EPS:
                 new_q = self._round(max(room, 0.0) / rps)
-                d.actions.append(("shrunk", "max_heat", f"heat cap: {qty:g} → {new_q:g}"))
+                d.actions.append(("shrunk", "max_heat", f"heat cap: {self._size(qty)} → {self._size(new_q)}"))
                 qty = new_q
         if p.on("max_open_positions") and not req.is_add and req.symbol not in pv.holdings:
             if n_open >= p.get("max_open_positions", "n"):
                 return self._block(d, "max_open_positions", f"{n_open} positions open (max {p.get('max_open_positions', 'n')})")
-
-        if qty > 0 and pv.margin_rate > 0:
-            need, free = qty * entry_a * pv.margin_rate, eq - pv.margin_used - sum(abs(x[1]) for x in pv.pending) * pv.margin_rate
-            if need > free + EPS:
-                return self._block(d, "margin", f"free margin {max(free, 0.0):.2f} < {need:.2f} needed")
 
         if qty <= 0:
             last = next((a for a in reversed(d.actions) if a[0] == "shrunk"), None)
@@ -328,6 +321,10 @@ class RiskEngine:
         return d
 
     # -- helpers ----------------------------------------------------------------------
+    def _size(self, qty: float) -> str:
+        """Forex sizes read as on a broker's ticket: 1 lot = 100,000 units."""
+        return f"{qty / 100_000:.2f} lots" if self.lot_step else f"{qty:g}"
+
     def _round(self, qty: float) -> float:
         if qty <= 0 or not math.isfinite(qty):
             return 0.0

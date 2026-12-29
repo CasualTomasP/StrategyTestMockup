@@ -215,9 +215,8 @@ class Engine:
         if self.instrument not in ("shares", "cfd", "fx"):
             raise ValueError(f"instrument must be shares, cfd or fx, got {self.instrument!r}")
         fx = self.instrument == "fx"
-        leverage = self.profile.fx["leverage"] if fx else 0.0
-        self.margin_rate = {"shares": 0.0, "cfd": self.profile.cfd["margin_pct"] / 100.0,
-                            "fx": 1.0 / leverage if leverage else self.profile.fx["margin_pct"] / 100.0}[self.instrument]
+        leverage = 0.0 if self.instrument == "shares" else getattr(self.profile, self.instrument)["leverage"]
+        self.margin_rate = 1.0 / leverage if leverage else 0.0
         self.margin_calls = 0
         self.costs = Costs(self.profile, self.instrument, self.cfg.commission_pct, self.cfg.slippage_bps)
         self.risk = RiskEngine(self.profile, self.cfg.capital, fractional_shares=self.cfg.fractional_shares,
@@ -656,8 +655,7 @@ class Engine:
             equity=self.pf.equity(prices), holdings=holdings,
             pending=[(o.symbol, o.side * o.reserved_notional, o.reserved_risk)
                      for o in self.pending if o.kind == "entry" and not o.shadow],
-            closed_r=self.closed_r, margin_rate=self.margin_rate,
-            margin_used=self.margin_rate * self.pf.gross(prices) if self.margin_rate else 0.0,
+            closed_r=self.closed_r,
         )
         req = self._request(t, sym, sig, direction, is_add, name)
         dec = self.risk.evaluate(req, pv)

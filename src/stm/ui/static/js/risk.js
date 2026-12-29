@@ -2,29 +2,29 @@
 (function () {
   "use strict";
   const { api, busy, toast, fmt, nav, seg } = STM;
-  const { FIELDS, EXTRA, CHOICES, DRAW, value, unused, tiersBroken, undrawn } = STM.risk;
+  const { FIELDS, EXTRA, CHOICES, DRAW, value, method, unused, tiersBroken, undrawn } = STM.risk;
   const { P, C, show } = STM.draw;
   const $ = (id) => document.getElementById(id);
-  const S = { schema: null, profiles: [], name: null, saved: null, work: null, sel: "risk_per_trade", tab: "rule", instr: null, ghost: null, cap: 10000, run: null, blocked: [] };
+  const S = { schema: null, profiles: [], name: null, saved: null, work: null, sel: "sizing_method", tab: "rule", instr: null, ghost: null, cap: 10000, run: null, blocked: [] };
   let instr = null;                                       // Shares | Shares CFD | Forex: the rows below are the ones that apply to it
   let builtin = null;                                     // the segmented switch of the built-in profiles
   const BUILTIN = ["Conservative", "Normal", "Aggressive"];
 
   // group -> [name on this screen, column, drawing]
   const GROUPS = { sizing: ["Sizing", 0, 0], per_trade: ["Per trade", 0, 0], portfolio: ["Open trades", 0, 1], loss_limits: ["Losing streaks", 1, 2], execution: ["Costs", 1, 3], volatility: ["Volatility", 1, 0] };
-  const FIRST = ["risk_per_trade", "max_open_positions", "daily_loss", "commission"];      // rule opened by a drawing's title
+  const FIRST = ["sizing_method", "max_open_positions", "daily_loss", "commission"];      // rule opened by a drawing's title
   const TABS = { rule: "Rule", metrics: "Metrics", blocked: "Blocked" };
   const TAB_HINT = { rule: "Settings of the rule picked above.",
     metrics: "Which risk figures a backtest shows.", blocked: "Trades the rules blocked or shrunk, with the reason." };
 
   const ruleOf = (k) => S.schema.rules.find((r) => r.key === k) || EXTRA.find((x) => x.key === k);
-  const bag = (k) => { const x = ruleOf(k); return x.kind ? S.work[x.kind] : S.work.rules[k]; };      // where the settings of a row are stored
+  const bag = (k, p) => { const x = ruleOf(k), own = x.params.find((q) => q.name === p && q.rule); return x.kind ? S.work[x.kind] : S.work.rules[own ? own.rule : k]; };      // where a setting of a row is stored
   /* the row that applies to the chosen instrument in place of row k */
   function shown(k) {
     const x = EXTRA.find((e) => e.key === k);
     if (x && x.kind === S.instr) return k;
-    const base = x ? x.replaces || "leverage_cap" : k, mine = EXTRA.find((e) => e.kind === S.instr && e.replaces === base);
-    return mine ? mine.key : base;
+    const base = x ? x.replaces : k, mine = EXTRA.find((e) => e.kind === S.instr && e.replaces === base);      // base "": the leverage rows
+    return mine ? mine.key : base || "sizing_method";
   }
   const isOn = (rules, r) => r.always_on || rules[r.key].on;
   const conf = (w) => ({ instr: S.instr, v: { ...w.rules, ...Object.fromEntries(EXTRA.map((x) => [x.key, w[x.kind]])) },
@@ -35,6 +35,9 @@
     let status;
     [S.schema, status] = await Promise.all([api.get("/api/risk/schema"), api.get("/api/status")]);
     S.cap = status.account.starting_capital;
+    const method = ruleOf("sizing_method");                     // risk per trade is a setting of the sizing row, not a row of its own
+    method.params.splice(1, 0, { ...ruleOf("risk_per_trade").params[0], rule: "risk_per_trade" });
+    S.schema.groups.forEach((g) => { g.rules = g.rules.filter((k) => k !== "risk_per_trade"); });
     const g = nav.param("group"), run = nav.param("run");       // links on Backtest
     if (g === "fx") S.instr = g;
     if (run) S.tab = "blocked";
@@ -139,7 +142,7 @@
   /* ---------- dock: the picked rule, costs, metrics, blocked trades ---------- */
   function field(r, p) {
     const at = `data-rule="${r.key}" data-p="${p.name}"`, [label, from, to, step, unit] = FIELDS[`${r.key}.${p.name}`] || [p.label || p.name];
-    const v = bag(r.key)[p.name], aria = `aria-label="${fmt.esc(`${r.label}: ${label}`)}"`, name = `<span class="fl">${fmt.esc(label)}</span>`;
+    const v = bag(r.key, p.name)[p.name], aria = `aria-label="${fmt.esc(`${r.label}: ${label}`)}"`, name = `<span class="fl">${fmt.esc(label)}</span>`;
     if (p.type === "choice") {
       return `<div class="rf wide">${name}<div class="row seg bar" role="radiogroup" ${at} ${aria}>${p.options.map((o) =>
         `<button type="button" class="zbtn" role="radio" data-v="${o}">${fmt.esc(CHOICES[o] || o)}</button>`).join("")}</div></div>`;
@@ -173,7 +176,7 @@
     const live = on || (r.key === "kelly" && c.v.sizing_method.method === "fractional_kelly");         // the engine reads these also when the rule is off
     $("rule-state").textContent = r.kind ? "" : r.always_on ? "Always on" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
     $("dock").querySelectorAll("[data-p]").forEach((el) => {
-      const p = el.dataset.p, v = bag(r.key)[p];
+      const p = el.dataset.p, v = p === "method" ? method(c) : bag(r.key, p)[p];
       el.closest(".rf").classList.toggle("off", !live || unused(c, r.key, p));
       el.closest(".rf").classList.toggle("bad", bad && ["tier1_dd", "tier2_dd", "kill_dd"].includes(p));
       if (el.stm) { el.stm.set(v); el.querySelectorAll("button").forEach((b) => { b.disabled = !live; }); return; }
@@ -220,7 +223,8 @@
   }
   function setParam(p, v) {
     hold();
-    bag(S.sel)[p] = v;
+    bag(S.sel, p)[p] = v;
+    if (S.sel === "sizing_method" && (p === "pct" || v === "fixed_fractional" || v === "fractional_kelly")) S.work.rules.risk_per_trade.on = true;
     if (S.sel === "fx_commission") {                       // one commission model at a time
       const fx = S.work.fx, bps = ["commission_bps", "min_commission"], perLot = "commission_per_lot";
       if (p === perLot) bps.forEach((n) => delete fx[n]);
@@ -243,8 +247,7 @@
   function editNumber(el) {
     const p = ruleOf(S.sel).params.find((x) => x.name === el.dataset.p);
     const v = p.type === "int" ? Math.round(Number(el.value)) : Number(Number(el.value).toFixed(4)), lo = p.min ?? -Infinity, hi = p.max ?? Infinity;
-    if (el.value.trim() === "" || !Number.isFinite(v) || v < lo || v > hi) { toast(`${el.getAttribute("aria-label")}: must be between ${lo} and ${hi}`, true); el.value = bag(S.sel)[p.name] ?? ""; return; }
-    if (p.name === "leverage" && v > 0 && v < 1) { toast("Leverage: 0 (off) or 1 to 30", true); el.value = bag(S.sel).leverage; return; }
+    if (el.value.trim() === "" || !Number.isFinite(v) || v < lo || v > hi) { toast(`${el.getAttribute("aria-label")}: must be between ${lo} and ${hi}`, true); el.value = bag(S.sel, p.name)[p.name] ?? ""; return; }
     el.value = v;
     setParam(p.name, v);
   }
@@ -324,13 +327,14 @@
   function blockedHtml() {
     if (!S.run) return `<div class="sub">Run a backtest: trades the rules blocked or shrunk are listed here.</div>`;
     if (!S.blocked.length) return `<div class="sub">Nothing was blocked or shrunk.</div>`;
-    const by = {}, label = (k) => fmt.esc((ruleOf(k) || { label: k }).label);
+    const by = {}, label = (k) => fmt.esc((ruleOf(k) || { label: { leverage_cap: "Buying power", margin: "Margin" }[k] || k }).label);
+    const size = (r, q) => (q === null ? "–" : /^[A-Z]{6}$/.test(r.symbol) ? (q / 1e5).toFixed(2) + " lots" : Math.round(q));      // six letters: a currency pair
     S.blocked.forEach((r) => { const id = `${r.rule}|${r.action}`; by[id] = (by[id] || 0) + 1; });
     const top = Object.entries(by).sort((a, b) => b[1] - a[1]), max = top[0][1];
     return `<div class="blk"><div>${top.map(([id, n]) => { const [k, a] = id.split("|"); return `<div class="blbar"><span>${label(k)}</span><span><i style="width:${n / max * 100}%;background:var(--${a === "blocked" ? "negative" : "warning"})"></i></span><b class="num">${n}</b><span class="sub">${fmt.esc(a)}</span></div>`; }).join("")}</div>
       <div class="blrows"><table><thead><tr><th>Time</th><th>Symbol</th><th>Signal</th><th>Action</th><th>Rule</th><th>Requested</th><th>Final</th><th>Reason</th></tr></thead><tbody>${S.blocked.slice(0, 500).map((r) => `<tr><td class="num">${String(r.time).slice(0, 16).replace("T", " ").replace(" 00:00", "")}</td>
         <td>${fmt.esc(r.symbol)}</td><td>${fmt.esc(r.signal)}</td><td class="${r.action === "blocked" ? "neg" : "warn"}">${fmt.esc(r.action)}</td><td>${label(r.rule)}</td>
-        <td class="num">${r.requested_qty === null ? "–" : Math.round(r.requested_qty)}</td><td class="num">${r.final_qty === null ? "–" : Math.round(r.final_qty)}</td><td class="muted">${fmt.esc(r.reason)}</td></tr>`).join("")}</tbody></table></div></div>`;
+        <td class="num">${size(r, r.requested_qty)}</td><td class="num">${size(r, r.final_qty)}</td><td class="muted">${fmt.esc(r.reason)}</td></tr>`).join("")}</tbody></table></div></div>`;
   }
 
   document.addEventListener("DOMContentLoaded", async () => {

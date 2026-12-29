@@ -152,22 +152,24 @@ def _uses_close_orders(code: str) -> bool:
 
 
 def _leverage(store, sid: str, profile: str) -> float:
-    """Leverage of the exported profile, else of the strategy's latest run (a run override is not in the profile)."""
+    """CFD / forex leverage of the exported profile, else of the strategy's latest run; 0 = last run on shares."""
     from stm.engine.risk import store as rstore
+    from stm.engine.risk.profile import RiskProfile
     from stm.robustness.common import family_of
     from stm.workspace import runlog, runs
 
-    own = rstore.load(store, profile).fx["leverage"] if profile else 0.0
-    for row in [] if own else reversed(runlog.read_rows(store.run_log_path)):
+    for row in reversed(runlog.read_rows(store.run_log_path)):
         if family_of(row["strategy"]) == sid:
             try:
                 conf = runs.load_config(store, row["run_id"])
-                if (conf.get("run_config") or {}).get("instrument") != "fx":
+                instrument = (conf.get("run_config") or {}).get("instrument", "shares")
+                if instrument == "shares":
                     return 0.0
-                return float(((conf.get("risk_profile") or {}).get("fx") or {}).get("leverage") or 0.0)
+                prof = rstore.load(store, profile) if profile else RiskProfile.from_dict(conf.get("risk_profile") or {})
+                return getattr(prof, instrument)["leverage"]
             except (runs.RunNotFound, OSError, ValueError):
                 continue
-    return own
+    return 0.0
 
 
 def _warnings(store, sid: str, cls, timeframe: str, values: dict, files: dict[str, str]) -> list[str]:
@@ -283,7 +285,7 @@ def build_manifest(store, sid: str, opts: ExportOptions) -> tuple[dict, dict[str
     warnings = _warnings(store, sid, cls, timeframe, frozen, files)
     lev = _leverage(store, sid, opts.profile if opts.include_risk else "")
     if lev:
-        warnings.append(f"forex leverage {lev:g}x: sizes match the backtest only when the bot builds "
+        warnings.append(f"leverage {lev:g}x: sizes match the backtest only when the bot builds "
                         f"RiskEngine(..., leverage={lev:g}); it is not applied by itself")
     if warnings:
         manifest["warnings"] = warnings
