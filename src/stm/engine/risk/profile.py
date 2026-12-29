@@ -32,6 +32,7 @@ class RuleSpec:
 
 
 GROUPS = (
+    ("sizing", "Sizing"),
     ("per_trade", "Per trade"),
     ("portfolio", "Portfolio exposure"),
     ("loss_limits", "Loss limits & circuit breakers"),
@@ -41,7 +42,7 @@ GROUPS = (
 
 RULES: tuple[RuleSpec, ...] = (
     # -- Per trade ------------------------------------------------------------
-    RuleSpec("sizing_method", "per_trade", "Sizing method",
+    RuleSpec("sizing_method", "sizing", "Sizing method",
              "How position size is calculated. Fixed fractional risks a set % of equity per trade; volatility "
              "target sizes so each position has similar volatility; fixed notional uses the same money amount every "
              "time; fractional Kelly uses a fraction of the Kelly formula, capped.",
@@ -50,10 +51,10 @@ RULES: tuple[RuleSpec, ...] = (
                     Float("position_vol_pct", 10.0, min=0.5, max=100.0, label="Position vol target % (annual)"),
                     Bool("fractional_shares", False, label="Fractional shares")),
              always_on=True),
-    RuleSpec("risk_per_trade", "per_trade", "Risk per trade",
+    RuleSpec("risk_per_trade", "sizing", "Risk per trade",
              "How much equity you lose if the stop is hit. With 1 % and $10,000, a stopped-out trade loses about $100.",
              True, (Float("pct", 1.0, min=0.01, max=20.0, step=0.25),)),
-    RuleSpec("kelly", "per_trade", "Kelly fraction & cap",
+    RuleSpec("kelly", "sizing", "Kelly fraction & cap",
              "Full Kelly is too aggressive for noisy estimates. A quarter Kelly, capped at 2 % risk, is a common safe choice.",
              False, (Float("fraction", 0.25, min=0.01, max=1.0), Float("cap_pct", 2.0, min=0.01, max=20.0),
                      Int("min_trades", 20, min=5, max=1000, label="Trades before Kelly applies"))),
@@ -71,7 +72,7 @@ RULES: tuple[RuleSpec, ...] = (
     RuleSpec("max_position", "per_trade", "Max position size",
              "No single position can be worth more than this share of equity, however tight the stop.",
              True, (Float("pct", 20.0, min=0.1, max=1000.0),)),
-    RuleSpec("leverage_cap", "per_trade", "Leverage cap",
+    RuleSpec("leverage_cap", "sizing", "Leverage cap",
              "Total position value divided by equity can't exceed this. 1.0 × means no leverage.",
              True, (Float("x", 1.0, min=0.1, max=10.0),)),
     # -- Portfolio exposure --------------------------------------------------

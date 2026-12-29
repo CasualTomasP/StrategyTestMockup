@@ -2,39 +2,43 @@
 (function () {
   "use strict";
   const { api, busy, toast, fmt, nav, seg } = STM;
-  const { FIELDS, CHOICES, DRAW, value, unused, tiersBroken, undrawn } = STM.risk;
+  const { FIELDS, EXTRA, CHOICES, DRAW, value, unused, tiersBroken, undrawn } = STM.risk;
   const { P, C, show } = STM.draw;
   const $ = (id) => document.getElementById(id);
-  const S = { schema: null, profiles: [], name: null, saved: null, work: null, sel: "risk_per_trade", tab: "rule", ghost: null, cap: 10000, run: null, blocked: [] };
+  const S = { schema: null, profiles: [], name: null, saved: null, work: null, sel: "risk_per_trade", tab: "rule", instr: null, ghost: null, cap: 10000, run: null, blocked: [] };
+  let instr = null;                                       // Shares | Shares CFD | Forex: the rows below are the ones that apply to it
   let builtin = null;                                     // the segmented switch of the built-in profiles
   const BUILTIN = ["Conservative", "Normal", "Aggressive"];
 
   // group -> [name on this screen, column, drawing]
-  const GROUPS = { per_trade: ["Per trade", 0, 0], portfolio: ["Open trades", 0, 1], loss_limits: ["Losing streaks", 1, 2], execution: ["Costs", 1, 3], volatility: ["Volatility", 1, 0] };
+  const GROUPS = { sizing: ["Sizing", 0, 0], per_trade: ["Per trade", 0, 0], portfolio: ["Open trades", 0, 1], loss_limits: ["Losing streaks", 1, 2], execution: ["Costs", 1, 3], volatility: ["Volatility", 1, 0] };
   const FIRST = ["risk_per_trade", "max_open_positions", "daily_loss", "commission"];      // rule opened by a drawing's title
-  const TABS = { rule: "Rule", cfd: "CFD costs", fx: "FX costs", metrics: "Metrics", blocked: "Blocked" };
+  const TABS = { rule: "Rule", metrics: "Metrics", blocked: "Blocked" };
   const TAB_HINT = { rule: "Settings of the rule picked above.",
-    cfd: "Switch on to trade stocks as CFDs with this profile: underlying spread (from quotes when the market has them), optional commission, overnight financing on positions held over a session close, margin.",
-    fx: "Used on forex markets: commission in bps of trade value with a minimum per order, swap in points per lot per night at 17:00 New York (x3 on Wednesday), margin.",
     metrics: "Which risk figures a backtest shows.", blocked: "Trades the rules blocked or shrunk, with the reason." };
-  const COST = { spread_bps: ["Spread", "bps"], slippage_bps: ["Slippage", "bps"], commission_pct: ["Commission", "%"], benchmark_pct: ["Benchmark rate", "% p.a."], markup_pct: ["Markup", "% p.a."],
-    borrow_pct: ["Borrow fee", "% p.a."], margin_pct: ["Margin", "%"], leverage: ["Leverage", "x, 0 = off"], commission_bps: ["Commission", "bps / side"], min_commission: ["Minimum fee", "$ / order"], commission_per_lot: ["Per lot (older)", "$ / side"],
-    swap_long_pts: ["Swap long", ""], swap_short_pts: ["Swap short", ""] };
 
-  const ruleOf = (k) => S.schema.rules.find((r) => r.key === k);
+  const ruleOf = (k) => S.schema.rules.find((r) => r.key === k) || EXTRA.find((x) => x.key === k);
+  const bag = (k) => { const x = ruleOf(k); return x.kind ? S.work[x.kind] : S.work.rules[k]; };      // where the settings of a row are stored
+  /* the row that applies to the chosen instrument in place of row k */
+  function shown(k) {
+    const x = EXTRA.find((e) => e.key === k);
+    if (x && x.kind === S.instr) return k;
+    const base = x ? x.replaces || "leverage_cap" : k, mine = EXTRA.find((e) => e.kind === S.instr && e.replaces === base);
+    return mine ? mine.key : base;
+  }
   const isOn = (rules, r) => r.always_on || rules[r.key].on;
-  const conf = (w) => ({ v: w.rules, on: Object.fromEntries(S.schema.rules.map((r) => [r.key, isOn(w.rules, r)])), cap: S.cap });
+  const conf = (w) => ({ instr: S.instr, v: { ...w.rules, ...Object.fromEntries(EXTRA.map((x) => [x.key, w[x.kind]])) },
+    on: Object.fromEntries([...S.schema.rules, ...EXTRA].map((r) => [r.key, isOn(w.rules, r)])), cap: S.cap });
   const drawing = (k) => (GROUPS[ruleOf(k).group] || ["", 0, 0])[2];
 
   async function init() {
     let status;
     [S.schema, status] = await Promise.all([api.get("/api/risk/schema"), api.get("/api/status")]);
     S.cap = status.account.starting_capital;
-    const g = nav.param("group"), run = nav.param("run");       // "CFD costs" / "Blocked" links on Backtest and Robustness
-    if (g === "cfd" || g === "fx") S.tab = g;
+    const g = nav.param("group"), run = nav.param("run");       // links on Backtest
+    if (g === "fx") S.instr = g;
     if (run) S.tab = "blocked";
     await loadProfiles(nav.param("profile") || nav.recall("profile", "Normal"));
-    if (g) { const first = $("dock").querySelector("input:not([type=checkbox])"); if (first) first.focus(); }
     await loadBlocked(run);
   }
 
@@ -61,10 +65,25 @@
   async function openProfile(name) {
     S.saved = await api.get(`/api/risk/profiles/${encodeURIComponent(name)}`);
     S.name = name;
-    S.work = snap(S.saved);
-    S.ghost = null;
     nav.remember("profile", name);
     renderProfiles();
+    revert();
+  }
+
+  function revert() {
+    S.work = snap(S.saved);
+    S.ghost = null;
+    if (S.instr !== "fx") S.instr = S.work.cfd.on ? "cfd" : "shares";
+    S.sel = shown(S.sel);
+    renderAll();
+  }
+
+  /* Shares / CFD is stored in the profile. Forex is only a view: a forex market always uses those rows */
+  function setInstr(v) {
+    S.instr = v;
+    if (v !== "fx") S.work.cfd.on = v === "cfd" ? 1 : 0;
+    S.ghost = null;
+    S.sel = shown(S.sel);
     renderAll();
   }
 
@@ -81,7 +100,7 @@
   function renderHeader() {
     const c = conf(S.work), bad = tiersBroken(c), n = changed();
     $("subtitle").textContent = bad ? "Drawdown tiers: each level must be deeper than the one before"
-      : `@${S.saved.version}, ${Object.values(c.on).filter(Boolean).length} of ${S.schema.rules.length} rules on${n ? `, ${n} changed` : ""}`;
+      : `@${S.saved.version}, ${S.schema.rules.filter((r) => c.on[r.key]).length} of ${S.schema.rules.length} rules on${n ? `, ${n} changed` : ""}`;
     $("subtitle").classList.toggle("neg", bad);
     $("subtitle").title = S.saved.history && S.saved.history.length ? "Versions: " + S.saved.history.join(", ") : "";
     $("save").disabled = $("apply").disabled = bad;
@@ -92,7 +111,7 @@
     const cols = ["", ""];
     S.schema.groups.slice().sort((a, b) => Object.keys(GROUPS).indexOf(a.key) - Object.keys(GROUPS).indexOf(b.key)).forEach((g) => {
       const [label, col] = GROUPS[g.key] || [g.label, 1];
-      cols[col] += `<h2>${fmt.esc(label)}</h2>` + g.rules.map((k) => {
+      cols[col] += `<h2>${fmt.esc(label)}</h2>` + [...g.rules.map(shown), ...EXTRA.filter((x) => x.kind === S.instr && !x.replaces && x.group === g.key).map((x) => x.key)].map((k) => {
         const r = ruleOf(k);
         return `<div class="rr" data-row="${k}" data-tip="${fmt.esc((r.always_on ? "Always on. " : "") + r.hint)}">
           <input type="checkbox" role="switch" class="sw" aria-label="Enable ${fmt.esc(r.label)}" data-toggle="${k}"${r.always_on ? " disabled" : ""}>
@@ -120,39 +139,30 @@
   /* ---------- dock: the picked rule, costs, metrics, blocked trades ---------- */
   function field(r, p) {
     const at = `data-rule="${r.key}" data-p="${p.name}"`, [label, from, to, step, unit] = FIELDS[`${r.key}.${p.name}`] || [p.label || p.name];
-    const v = S.work.rules[r.key][p.name], aria = `aria-label="${fmt.esc(`${r.label}: ${label}`)}"`, name = `<span class="fl">${fmt.esc(label)}</span>`;
+    const v = bag(r.key)[p.name], aria = `aria-label="${fmt.esc(`${r.label}: ${label}`)}"`, name = `<span class="fl">${fmt.esc(label)}</span>`;
     if (p.type === "choice") {
       return `<div class="rf wide">${name}<div class="row seg bar" role="radiogroup" ${at} ${aria}>${p.options.map((o) =>
         `<button type="button" class="zbtn" role="radio" data-v="${o}">${fmt.esc(CHOICES[o] || o)}</button>`).join("")}</div></div>`;
     }
+    if (p.type === "swap") return `<label class="rf wide">${name}<input class="fld grow1" data-swap="1" ${at} ${aria} placeholder="EURUSD=-5.2, USDJPY=1" value="${fmt.esc(swapText(v))}"></label>`;
     if (p.type === "bool") return `<label class="rf">${name}<input type="checkbox" role="switch" class="sw" ${at}${v ? " checked" : ""}></label>`;
     return `<div class="rf">${name}${step ? `<input type="range" class="rng" ${at} ${aria} min="${from}" max="${to}" step="${step}">` : ""}
       <input class="fld num" inputmode="decimal" ${at} ${aria}><span class="unit">${unit || ""}</span></div>`;
   }
 
   const swapText = (v) => Object.entries(v).map(([a, b]) => `${a}=${b}`).join(", ");
-  function costField(kind, k) {
-    if (k === "on") return `<label class="rf"><span class="fl">${fmt.esc(S.schema[kind].labels[k])}</span><input type="checkbox" role="switch" class="sw" data-x="${kind}.on"${S.work[kind].on ? " checked" : ""}></label>`;
-    const full = fmt.esc(S.schema[kind].labels[k]), v = S.work[kind][k], [label, unit] = COST[k] || [full, ""], swap = typeof v === "object";
-    return `<label class="rf${swap ? " swap" : ""}" data-tip="${full}"><span class="fl">${label}</span><input class="fld ${swap ? "" : "num"}" data-x="${kind}.${k}" ${swap ? 'data-swap="1" placeholder="EURUSD=-5.2, USDJPY=1"' : 'inputmode="decimal"'}
-      value="${fmt.esc(swap ? swapText(v) : v ?? "")}" aria-label="${full}">${swap ? "" : `<span class="unit">${unit}</span>`}</label>`;       // "": an older per-lot profile
-  }
 
   function renderDock() {
     const n = S.blocked.filter((r) => r.action === "blocked").length;
     $("tabs").innerHTML = Object.entries(TABS).map(([k, l]) => `<button type="button" class="zbtn" data-tab="${k}" data-tip="${fmt.esc(TAB_HINT[k])}" aria-pressed="${k === S.tab}">${l}${k === "blocked" && S.run ? ` ${n}` : ""}</button>`).join("") +
-      `<span class="sub">${{ cfd: "Stocks only", fx: "Used on forex markets", metrics: "Shown in backtest results", blocked: S.run ? `Run ${fmt.esc(S.run)}` : "" }[S.tab] || ""}</span>`;
+      `<span class="sub">${{ rule: S.instr === "fx" ? "Used on every forex market" : "", metrics: "Shown in backtest results", blocked: S.run ? `Run ${fmt.esc(S.run)}` : "" }[S.tab] || ""}</span>`;
     const box = $("dock"), r = ruleOf(S.sel);
     if (S.tab === "rule") {
-      box.innerHTML = `<div class="row dockhead"><h2>${fmt.esc(r.label)}</h2><span class="sub" id="rule-state"></span></div><div class="fields">${r.params.map((p) => field(r, p)).join("")}</div>`;
+      box.innerHTML = `<div class="row dockhead"><h2>${fmt.esc(r.label)}</h2><span class="sub" id="rule-state"></span></div><div class="fields">${r.params.filter((p) => p.name in bag(r.key) || p.name !== "commission_per_lot").map((p) => field(r, p)).join("")}</div>`;
       box.querySelectorAll("[role=radiogroup]").forEach((g) => { g.stm = seg(g, (v) => setParam(g.dataset.p, v)); });
     } else if (S.tab === "metrics") {
       box.innerHTML = `<div class="fields">${S.schema.metrics.map((m) => `<label class="rf" data-tip="${fmt.esc(m.hint)}"><input type="checkbox" role="switch" class="sw" data-metric="${m.key}"${S.work.metrics[m.key] ? " checked" : ""}>${fmt.esc(m.label)}</label>`).join("")}</div>`;
-    } else if (S.tab === "blocked") box.innerHTML = blockedHtml();
-    else {
-      const labels = Object.keys(S.schema[S.tab].labels);
-      box.innerHTML = `<div class="fields${S.tab === "cfd" ? "" : " tight"}">${labels.filter((k) => k !== "commission_per_lot" || k in S.work.fx).map((k) => costField(S.tab, k)).join("")}</div>`;
-    }
+    } else box.innerHTML = blockedHtml();
     syncDock();
   }
 
@@ -161,16 +171,17 @@
     if (S.tab !== "rule") return;
     const c = conf(S.work), r = ruleOf(S.sel), on = c.on[r.key], bad = tiersBroken(c);
     const live = on || (r.key === "kelly" && c.v.sizing_method.method === "fractional_kelly");         // the engine reads these also when the rule is off
-    $("rule-state").textContent = r.always_on ? "Always on" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
+    $("rule-state").textContent = r.kind ? "" : r.always_on ? "Always on" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
     $("dock").querySelectorAll("[data-p]").forEach((el) => {
-      const p = el.dataset.p, v = S.work.rules[r.key][p];
+      const p = el.dataset.p, v = bag(r.key)[p];
       el.closest(".rf").classList.toggle("off", !live || unused(c, r.key, p));
       el.closest(".rf").classList.toggle("bad", bad && ["tier1_dd", "tier2_dd", "kill_dd"].includes(p));
       if (el.stm) { el.stm.set(v); el.querySelectorAll("button").forEach((b) => { b.disabled = !live; }); return; }
       el.disabled = !live;
+      if (el.dataset.swap) return;
       if (el.type === "checkbox") el.checked = v;
-      else if (el.type !== "range") { if (document.activeElement !== el) el.value = v; }
-      else if (Number(el.value) !== Number(v)) {
+      else if (el.type !== "range") { if (document.activeElement !== el) el.value = v ?? ""; }      // "": the forex commission model not in use
+      else if (v !== undefined && Number(el.value) !== Number(v)) {
         el.value = v;                                                  // a stored value off the slider's range or step is shown as is
         if (Number(el.value) !== Number(v)) { el.min = Math.min(el.min, v); el.max = Math.max(el.max, v); el.step = "any"; el.value = v; }
       }
@@ -198,7 +209,7 @@
   }
 
   function update() { renderHeader(); syncGrid(); syncDock(); renderDraws(); }
-  function renderAll() { renderGrid(); renderDock(); update(); }
+  function renderAll() { instr.set(S.instr); renderGrid(); renderDock(); update(); }
 
   /* the state before an edit stays on the drawing as a dashed shape until another rule is picked */
   function hold() { if (!S.ghost) S.ghost = snap(S.work); }
@@ -207,43 +218,33 @@
     S.sel = k; S.tab = "rule";
     renderDock(); update();
   }
-  function setParam(p, v) { hold(); S.work.rules[S.sel][p] = v; update(); }
+  function setParam(p, v) {
+    hold();
+    bag(S.sel)[p] = v;
+    if (S.sel === "fx_commission") {                       // one commission model at a time
+      const fx = S.work.fx, bps = ["commission_bps", "min_commission"], perLot = "commission_per_lot";
+      if (p === perLot) bps.forEach((n) => delete fx[n]);
+      else if (perLot in fx) { delete fx[perLot]; bps.forEach((n) => { fx[n] ??= S.schema.fx.defaults[n]; }); }
+    }
+    update();
+  }
 
   /* ---------- edits ---------- */
-  function editCost(el) {
-    const [kind, k] = el.dataset.x.split(".");
-    if (k === "on") S.work[kind].on = el.checked ? 1 : 0;
-    else if (el.dataset.swap) {
-      const out = {};
-      for (const part of el.value.split(",").map((x) => x.trim()).filter(Boolean)) {
-        const [a, b] = part.split("=").map((x) => x.trim());
-        if (!/^[A-Z]{6}$/.test(a || "") || !Number.isFinite(parseFloat(b))) { toast(`${part}: write PAIR=points, e.g. EURUSD=-5.2`, true); el.value = swapText(S.work[kind][k]); return; }
-        out[a] = parseFloat(b);
-      }
-      S.work[kind][k] = out;
-    } else {
-      const v = parseFloat(el.value);
-      if (!Number.isFinite(v) || v < 0 || v > 1000) { toast(`${k}: must be between 0 and 1000`, true); el.value = S.work[kind][k] ?? ""; return; }
-      if (k === "leverage" && v !== 0 && (v < 1 || v > 30)) { toast("Leverage: 0 (off) or 1 to 30", true); el.value = S.work[kind][k]; return; }
-      S.work[kind][k] = v;
-      const bps = ["commission_bps", "min_commission"], perLot = "commission_per_lot";
-      if (kind === "fx" && (bps.includes(k) || k === perLot)) {   // one commission model at a time
-        if (k === perLot) bps.forEach((n) => delete S.work.fx[n]);
-        else if (perLot in S.work.fx) {
-          delete S.work.fx[perLot];
-          bps.forEach((n) => { S.work.fx[n] ??= S.schema.fx.defaults[n]; });
-        }
-        // no re-render: it would drop keyboard focus and swallow the next click
-        [...bps, perLot].forEach((n) => { const i = $("dock").querySelector(`[data-x="fx.${n}"]`); if (i) i.value = S.work.fx[n] ?? ""; });
-      }
+  function editSwap(el) {
+    const out = {};
+    for (const part of el.value.split(",").map((x) => x.trim()).filter(Boolean)) {
+      const [a, b] = part.split("=").map((x) => x.trim());
+      if (!/^[A-Z]{6}$/.test(a || "") || !Number.isFinite(parseFloat(b))) { toast(`${part}: write PAIR=points, e.g. EURUSD=-5.2`, true); el.value = swapText(bag(S.sel)[el.dataset.p]); return; }
+      out[a] = parseFloat(b);
     }
-    renderHeader();
+    setParam(el.dataset.p, out);
   }
 
   function editNumber(el) {
     const p = ruleOf(S.sel).params.find((x) => x.name === el.dataset.p);
     const v = p.type === "int" ? Math.round(Number(el.value)) : Number(Number(el.value).toFixed(4)), lo = p.min ?? -Infinity, hi = p.max ?? Infinity;
-    if (el.value.trim() === "" || !Number.isFinite(v) || v < lo || v > hi) { toast(`${el.getAttribute("aria-label")}: must be between ${lo} and ${hi}`, true); el.value = S.work.rules[S.sel][p.name]; return; }
+    if (el.value.trim() === "" || !Number.isFinite(v) || v < lo || v > hi) { toast(`${el.getAttribute("aria-label")}: must be between ${lo} and ${hi}`, true); el.value = bag(S.sel)[p.name] ?? ""; return; }
+    if (p.name === "leverage" && v > 0 && v < 1) { toast("Leverage: 0 (off) or 1 to 30", true); el.value = bag(S.sel).leverage; return; }
     el.value = v;
     setParam(p.name, v);
   }
@@ -258,7 +259,7 @@
       update();
     });
     $("rules").addEventListener("click", (e) => { const b = e.target.closest("[data-pick]"); if (b) pick(b.dataset.pick); });
-    $("draws").addEventListener("click", (e) => { const b = e.target.closest("[data-draw]"); if (b) pick(FIRST[b.dataset.draw]); });
+    $("draws").addEventListener("click", (e) => { const b = e.target.closest("[data-draw]"); if (b) pick(shown(FIRST[b.dataset.draw])); });
     $("tabs").addEventListener("click", (e) => {
       const b = e.target.closest("[data-tab]");
       if (!b) return;
@@ -269,7 +270,7 @@
     dock.addEventListener("input", (e) => { if (e.target.type === "range") editNumber(e.target); });
     dock.addEventListener("change", (e) => {
       const el = e.target;
-      if (el.dataset.x) editCost(el);
+      if (el.dataset.swap) editSwap(el);
       else if (el.dataset.metric) { S.work.metrics[el.dataset.metric] = el.checked; renderHeader(); }
       else if (el.type === "checkbox") setParam(el.dataset.p, el.checked);
       else if (el.dataset.p && el.type !== "range") editNumber(el);
@@ -335,10 +336,11 @@
   document.addEventListener("DOMContentLoaded", async () => {
     builtin = seg($("builtin"), (v) => switchTo(v).catch((e) => toast(e.message, true)));
     $("mine").addEventListener("change", () => switchTo($("mine").value).catch((e) => toast(e.message, true)));
+    instr = seg($("instr"), setInstr);
     wire();
     try { await init(); } catch (e) { toast(e.message, true); }
     $("save").addEventListener("click", () => busy($("save"), save).then(renderHeader, () => {}));
-    $("reset").addEventListener("click", () => { S.work = snap(S.saved); S.ghost = null; renderDock(); update(); });
+    $("reset").addEventListener("click", revert);
     $("apply").addEventListener("click", () => busy($("apply"), async () => {
       if (isModified()) await save();
       nav.remember("profile", S.name);

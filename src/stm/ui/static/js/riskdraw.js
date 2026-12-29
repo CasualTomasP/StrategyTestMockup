@@ -34,6 +34,29 @@
     "commission.min_fee": ["Minimum fee", 0, 5, 0.25, "$"], "spread.bps": ["Full spread", 0, 30, 1, "bps"], "slippage.bps": ["Per fill", 0, 30, 1, "bps"],
     "liquidity_cap.pct": ["Share of volume", 0.5, 20, 0.5, "%"], "financing.pct": ["Yearly rate", 0, 20, 0.5, "%"],
   };
+  Object.assign(FIELDS, {
+    "cfd_commission.commission_pct": ["Per side", 0, 0.5, 0.01, "%"], "cfd_spread.spread_bps": ["Full spread", 0, 30, 1, "bps"],
+    "cfd_financing.benchmark_pct": ["Benchmark rate", 0, 10, 0.1, "% a year"], "cfd_financing.markup_pct": ["Broker markup", 0, 10, 0.1, "% a year"],
+    "cfd_financing.borrow_pct": ["Short borrow fee", 0, 20, 0.5, "% a year"], "cfd_margin.margin_pct": ["Share of value", 5, 100, 5, "%"],
+    "fx_leverage.leverage": ["Leverage", 0, 30, 1, "×, 0 = off"], "fx_leverage.margin_pct": ["Margin", 1, 20, 0.5, "%"],
+    "fx_commission.commission_bps": ["Per side", 0, 2, 0.05, "bps"], "fx_commission.min_commission": ["Minimum fee", 0, 5, 0.25, "$ / order"],
+    "fx_commission.commission_per_lot": ["Per lot (older)", 0, 10, 0.5, "$ / side"],
+    "fx_spread.spread_bps": ["Full spread", 0, 5, 0.1, "bps"], "fx_slippage.slippage_bps": ["Per fill", 0, 5, 0.1, "bps"],
+    "fx_swap.swap_long_pts": ["Long"], "fx_swap.swap_short_pts": ["Short"],
+  });
+  /* rows of one instrument only: settings of the profile's cfd / fx block. `replaces`: the share rule the engine ignores there */
+  const N = (name, max = 1000) => ({ name, type: "float", min: 0, max });
+  const EXTRA = [
+    ["cfd", "commission", "commission", "Commission", "Broker fee on entry and exit. Many CFD brokers charge none on top of the spread.", [N("commission_pct")]],
+    ["cfd", "spread", "spread", "Spread", "Half is paid on each fill. Used when the market has no bid and ask quotes.", [N("spread_bps")]],
+    ["cfd", "financing", "financing", "Overnight financing", "Charged on the full value for each night held. Longs pay benchmark + markup, shorts receive benchmark − markup, less the borrow fee.", [N("benchmark_pct"), N("markup_pct"), N("borrow_pct")]],
+    ["cfd", "margin", "", "Margin", "Money the broker locks per position. 20 % allows up to 5 × equity, if your limits do.", [N("margin_pct")]],
+    ["fx", "leverage", "", "Leverage", "Multiplies the size limits (position, symbol, leverage cap, gross / net) and sets the margin. 0 = the limits as they are, with the margin below.", [N("leverage", 30), N("margin_pct")]],
+    ["fx", "commission", "commission", "Commission", "Share of trade value per side, with a minimum per order.", [N("commission_bps"), N("min_commission"), N("commission_per_lot")]],
+    ["fx", "spread", "spread", "Spread", "Half is paid on each fill. Used when the market has no bid and ask quotes.", [N("spread_bps")]],
+    ["fx", "slippage", "slippage", "Slippage", "Extra cost per fill from price moving before the order fills.", [N("slippage_bps")]],
+    ["fx", "swap", "financing", "Swap", "Points per lot per night at 17:00 New York, three times on Wednesday. Minus = you pay.", [{ name: "swap_long_pts", type: "swap" }, { name: "swap_short_pts", type: "swap" }]],
+  ].map(([kind, name, replaces, label, hint, params]) => ({ key: `${kind}_${name}`, kind, replaces, group: replaces ? "execution" : "sizing", label, hint, params, always_on: true }));
   const CHOICES = { fixed_fractional: "Fixed %", volatility_target: "Vol target", fixed_notional: "Fixed $", fractional_kelly: "Kelly",
     atr: "ATR", fixed_pct: "Fixed %", structure: "Swing", pct: "Percent", per_share: "Per share", day: "Day", week: "Week" };
   const pct = (v) => num(v.pct) + " %";
@@ -46,6 +69,11 @@
     max_trades: (v) => `${v.n} a ${v.period}`, vol_targeting: (v) => num(v.target_pct) + " %",
     commission: (v) => (v.mode === "pct" ? pct(v) : "$" + num(v.per_share)), spread: (v) => num(v.bps) + " bps", slippage: (v) => num(v.bps) + " bps",
     gap_fills: () => "at open",
+    cfd_commission: (v) => num(v.commission_pct) + " %", cfd_spread: (v) => num(v.spread_bps) + " bps", cfd_financing: (v) => num(v.benchmark_pct + v.markup_pct) + " % a year",
+    cfd_margin: (v) => num(v.margin_pct) + " %", fx_leverage: (v) => (v.leverage ? num(v.leverage) + " ×" : "Off"),
+    fx_commission: (v) => (v.commission_bps === undefined ? `$${num(v.commission_per_lot)} a lot` : num(v.commission_bps) + " bps"),
+    fx_spread: (v) => num(v.spread_bps) + " bps", fx_slippage: (v) => num(v.slippage_bps) + " bps",
+    fx_swap: (v) => { const n = new Set([...Object.keys(v.swap_long_pts), ...Object.keys(v.swap_short_pts)]).size; return n ? `${n} pair${n > 1 ? "s" : ""}` : "None"; },
   };
   const value = (c, k) => (!c.on[k] ? "Off" : SUM[k] ? SUM[k](c.v[k]) : c.v[k].pct !== undefined ? pct(c.v[k]) : "On");
 
@@ -55,14 +83,18 @@
     if (k === "sizing_method") return (n === "notional" && v.method !== "fixed_notional" && !(v.method === "fixed_fractional" && !c.on.risk_per_trade)) || (n === "position_vol_pct" && v.method !== "volatility_target");
     if (k === "default_stop") return (n === "atr_mult" && v.type === "fixed_pct") || (n === "atr_n" && v.type === "fixed_pct") || (n === "pct" && v.type !== "fixed_pct");
     if (k === "commission") return (n === "pct" && v.mode !== "pct") || (n === "per_share" && v.mode !== "per_share");
-    return false;
+    if (k === "fx_leverage") return n === "margin_pct" && v.leverage > 0;
+    return v[n] === undefined;                  // the forex commission model not in use
   }
 
   const tiersBroken = (c) => { const d = c.v.drawdown_tiers; return !(d.tier1_dd < d.tier2_dd && d.tier2_dd < d.kill_dd); };   // refused on save, also when the rule is off
   const stopPct = (c) => { const s = c.v.default_stop; return !c.on.default_stop ? 5 : s.type === "atr" ? s.atr_mult * ATR : s.type === "fixed_pct" ? s.pct : SWING; };
   const tooFar = (c) => c.on.max_stop_distance && c.on.default_stop && stopPct(c) > c.v.max_stop_distance.pct + 1e-9;
   /* cap on all open positions together; the sample trades are all long, so net = gross */
-  const grossPct = (c) => Math.min(c.on.leverage_cap ? c.v.leverage_cap.x * 100 : Infinity, c.on.gross_net ? Math.min(c.v.gross_net.gross_pct, c.v.gross_net.net_pct) : Infinity);
+  const lev = (c) => (c.instr === "fx" && c.v.fx_leverage.leverage) || 1;      // forex leverage multiplies the four size limits
+  const grossPct = (c) => Math.min(c.on.leverage_cap ? c.v.leverage_cap.x * 100 : Infinity, c.on.gross_net ? Math.min(c.v.gross_net.gross_pct, c.v.gross_net.net_pct) : Infinity) * lev(c);
+  /* the most the margin allows: past it the engine blocks the trade, it does not shrink it */
+  const marginPct = (c) => (c.instr === "cfd" ? 1e4 / c.v.cfd_margin.margin_pct : c.instr !== "fx" ? Infinity : c.v.fx_leverage.leverage ? lev(c) * 100 : 1e4 / c.v.fx_leverage.margin_pct);
   function sizePct(c) {
     if (tooFar(c)) return 0;
     const v = c.v, m = v.sizing_method.method;
@@ -71,10 +103,11 @@
       : m === "fractional_kelly" ? Math.min(v.kelly.fraction * 40, v.kelly.cap_pct / stopPct(c) * 100)
       : v.risk_per_trade.pct / stopPct(c) * 100;
     if (c.on.vol_targeting) z *= v.vol_targeting.target_pct / VOL;
-    if (c.on.max_position) z = Math.min(z, v.max_position.pct);
-    if (c.on.max_per_symbol) z = Math.min(z, v.max_per_symbol.pct);
+    if (c.on.max_position) z = Math.min(z, v.max_position.pct * lev(c));
+    if (c.on.max_per_symbol) z = Math.min(z, v.max_per_symbol.pct * lev(c));
     if (c.on.max_heat) z = Math.min(z, v.max_heat.pct / stopPct(c) * 100);
-    return Math.min(z, grossPct(c));
+    z = Math.min(z, grossPct(c));
+    return z > marginPct(c) + 1e-9 ? 0 : z;
   }
   const skipped = (c) => (tooFar(c) ? "Trade skipped: stop too far" : sizePct(c) > 0 ? "" : "Trade skipped: no room left");
   const lossPct = (c) => Math.min(sizePct(c) * stopPct(c) / 100, 100);
@@ -93,13 +126,13 @@
   }
   /* how many positions fit at once: position limit, heat limit and the cap on total value */
   function openFit(c) {
-    const size = sizePct(c), risk = lossPct(c), gross = grossPct(c), slots = c.on.max_open_positions ? c.v.max_open_positions.n : Infinity;
+    const size = sizePct(c), risk = lossPct(c), own = grossPct(c), gross = Math.min(own, marginPct(c)), slots = c.on.max_open_positions ? c.v.max_open_positions.n : Infinity;
     const heat = c.on.max_heat && size ? Math.floor(c.v.max_heat.pct / risk + 1e-9) : Infinity, cap = size ? Math.floor(gross / size + 1e-9) : Infinity;
     const fit = size ? Math.min(slots, heat, cap) : 0;
     return { fit, n: Math.min(40, slots < Infinity ? slots : fit < Infinity ? fit + 2 : 12),
       text: skipped(c) || (slots < Infinity ? `${fit} of ${slots} trades fit` : fit < Infinity ? `${fit} trades fit, no position limit` : "No position limit"),
       at: cap < Math.min(slots, heat) ? gross / size * risk : 0,          // only when total value is what stops the next trade
-      cap: c.on.leverage_cap && c.v.leverage_cap.x * 100 === gross ? `Leverage cap ${num(c.v.leverage_cap.x)} ×` : `Exposure cap ${num(gross)} %` };
+      cap: gross < own ? `Margin limit ${num(gross)} %` : c.on.leverage_cap && c.v.leverage_cap.x * lev(c) * 100 === gross ? `Leverage cap ${num(gross / 100)} ×` : `Exposure cap ${num(gross)} %` };
   }
   /* price distance (%) -> height: ever rising but bounded, so any stop and target fit */
   const soft = (span, half) => (x) => 10 + span * x / (x + half);
@@ -111,7 +144,7 @@
     return { fig: why || `Lose ${money(loss)}${r ? ` · Win ${money(loss * r)}` : ""}`,
       paths: [P(box(190, E - th, 180, th), zone(good), good, 1), P(box(190, E, 180, sh), zone(red), red, 1),
         P(poly([[8, 112], [30, 120], [52, 100], [76, 138], [100, 118], [128, 146], [156, 122], [190, E]]), 0, C.text, 1.8), P(hl(E, 190, 370), 0, C.text, 1, "2 3"),
-        P(box(404, 220 - z, 34, z), C.accent), P(box(404, 20, 34, 200), 0, C.border, 1), P(c.on.max_position ? hl(220 - clamp(c.v.max_position.pct * 2, 2, 200), 396, 446) : "", 0, C.warn, 2)],
+        P(box(404, 220 - z, 34, z), C.accent), P(box(404, 20, 34, 200), 0, C.border, 1), P(c.on.max_position ? hl(220 - clamp(c.v.max_position.pct * lev(c) * 2, 2, 200), 396, 446) : "", 0, C.warn, 2)],
       labels: [["Entry", 186, E + 16, "end"], sh ? [`Stop −${num(f1(sp))} %`, 280, E + sh / 2, "mid"] : ["Stop: Off", 280, E + 20, "mid"],
         r ? [`Target ${num(r)} R`, 280, E - th / 2, "mid"] : ["Target: Off", 280, E - 20, "mid"], [`Size ${Math.round(size)} %`, 421, 232, "mid"]] };
   }
@@ -146,15 +179,19 @@
         [`stop ${num(d.kill_dd)} %`, 448, y(d.kill_dd) + 11, "end chip"]] : [["Drawdown tiers: Off", 448, 220, "end"]])]), ...apart(lim.map(([k, t]) => [t, 2, y(c.v[k].pct) - 9]))] };
   }
 
-  /* one $2,000 round trip: 20 shares at $100, two fills */
+  /* one $2,000 round trip: 20 shares at $100 (forex: 0.02 lots), two fills */
   function costs(c) {
-    const m = c.v.commission, parts = [
-      ["Commission", c.on.commission ? Math.max(m.min_fee, m.mode === "pct" ? m.pct * 20 : m.per_share * 20) * 2 : 0, C.accent],
-      ["Spread", c.on.spread ? c.v.spread.bps * 0.2 : 0, C.second], ["Slippage", c.on.slippage ? c.v.slippage.bps * 0.4 : 0, C.third]];
+    const v = c.v, m = v.commission, fc = v.fx_commission, cfd = c.instr === "cfd", fx = c.instr === "fx";
+    const side = cfd ? v.cfd_commission.commission_pct * 20 : !fx ? (c.on.commission ? Math.max(m.min_fee, (m.mode === "pct" ? m.pct : m.per_share) * 20) : 0)
+      : fc.commission_bps === undefined ? fc.commission_per_lot * 0.02 : Math.max(fc.min_commission, fc.commission_bps * 0.2);
+    const spread = cfd ? v.cfd_spread.spread_bps : fx ? v.fx_spread.spread_bps : c.on.spread ? v.spread.bps : 0;
+    const slip = fx ? v.fx_slippage.slippage_bps : c.on.slippage ? v.slippage.bps : 0;
+    const parts = [["Commission", side * 2, C.accent], ["Spread", spread * 0.2, C.second], ["Slippage", slip * 0.4, C.third]];
+    const f = v.cfd_financing, night = cfd ? [[`Plus $${((f.benchmark_pct + f.markup_pct) * 20 / 360).toFixed(2)} a night (long), $${((f.markup_pct + f.borrow_pct - f.benchmark_pct) * 20 / 360).toFixed(2)} (short)`.replace(/\$-/g, "−$"), 8, 216]] : [];
     const sum = parts.reduce((a, q) => a + q[1], 0), span = Math.max(sum * 1.1, 6);
     let x = 8;
     return { fig: `$${sum.toFixed(2)} per round trip`, paths: parts.map(([, v, col]) => { const w = v / span * 440, d = box(x, 70, w - 1, 90); x += w; return P(d, col); }),
-      labels: [["Cost of a $2,000 trade", 8, 40], ...parts.map(([l, v], i) => [l + (v ? ` $${v.toFixed(2)}` : ": Off"), 8 + i * 150, 192, "sw" + i])] };
+      labels: [["Cost of a $2,000 trade", 8, 40], ...parts.map(([l, v], i) => [l + (v ? ` $${v.toFixed(2)}` : ": Off"), 8 + i * 150, 192, "sw" + i]), ...night] };
   }
 
   const DRAW = [["Trade", trade], ["Open trades", open], ["Losing streak", losses], ["Costs", costs]];
@@ -174,5 +211,5 @@
     return dead.length < ps.length ? "Not drawn: " + dead.map((p) => (FIELDS[`${rule.key}.${p.name}`] || [p.label || p.name])[0]).join(", ") : "This rule does not change the drawings with these settings";
   }
 
-  STM.risk = { FIELDS, CHOICES, DRAW, value, unused, tiersBroken, undrawn, sizePct, lossPct, streak, openFit };
+  STM.risk = { FIELDS, EXTRA, CHOICES, DRAW, value, unused, tiersBroken, undrawn, sizePct, lossPct, streak, openFit };
 })();
