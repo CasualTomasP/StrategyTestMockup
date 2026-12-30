@@ -2,7 +2,7 @@
 {% block title %}Strategy bench{% endblock %}
 {% block body %}
 <aside class="side">
-  <button class="btn2" type="button" id="new" style="height:36px">New strategy</button>
+  <button class="btn2" type="button" id="new">New strategy</button>
   <input aria-label="Search strategies" class="fld" id="search" placeholder="Search">
   <div class="section-title">Mine</div>
   <div class="list" id="mine"></div>
@@ -38,7 +38,7 @@
   <label for="inclrisk" class="chk"><input id="inclrisk" type="checkbox" role="switch" class="sw" checked>Include risk layer &amp; sizing</label>
   <label for="inclrep" class="chk"><input id="inclrep" type="checkbox" role="switch" class="sw" checked>Attach latest robustness report</label>
   <label for="incllog" class="chk"><input id="incllog" type="checkbox" role="switch" class="sw">Include run log</label>
-  <button class="btn2" type="button" id="export" style="height:36px">Export</button>
+  <button class="btn2" type="button" id="export">Export</button>
 </aside>
 {% endblock %}
 {% block scripts %}<script src="/static/js/editor.js"></script><script src="/static/js/strategy.js"></script>{% endblock %}
