@@ -145,9 +145,10 @@
     return s;
   }
 
-  function candlesZoom(container, win) {
+  function candlesZoom(container, win, yScale) {
     /* win: {candles: [{a, b, t, o, h, l, c}], start, end, size, digits, indicators} from /api/markets/{id}/chart.
        x is the bar position inside [start, end) over the plot width, so the regime strip below lines up at every zoom level.
+       yScale: 1 = the candles fill the height, above stretches, below squashes around the middle.
        Returns {X, width, span, start, end, candles, values(indicator), label(i)}. */
     container.innerHTML = "";
     const data = (win && win.candles) || [];
@@ -170,16 +171,19 @@
     let lo = Infinity, hi = -Infinity;
     data.forEach((d) => { lo = Math.min(lo, d.l); hi = Math.max(hi, d.h); });
     if (hi === lo) { hi += 1; lo -= 1; }
+    const mid = (hi + lo) / 2, half = (hi - lo) / 2 / (yScale || 1);
+    hi = mid + half; lo = mid - half;
     const perUnit = (H - 2 * pad) / (hi - lo);
     const y = (v) => (pad + (hi - v) * perUnit).toFixed(1);
     const s = plotSvg(price, width, H, "Candlestick chart of the market");
     const step = priceStep(perUnit, win.digits);
     for (let k = Math.ceil((lo - pad / perUnit) / step); k * step <= hi + pad / perUnit; k++) {
       const at = +y(k * step);
-      if (at < 7 || at > H - 7) continue;
+      if (k < 0 || at < 7 || at > H - 7) continue;           // squashed: no prices below zero
       gridLine(s, at, width, "var(--row)");
       label(price, at, (k * step).toFixed(win.digits));
     }
+    div("yaxis", price, "", `left:${width}px`);              // the handle to stretch / squash
     let wicks = "", up = "", down = "";
     data.forEach((d, i) => {
       const bw = barWidth(i), top = y(Math.max(d.o, d.c)), bot = y(Math.min(d.o, d.c));

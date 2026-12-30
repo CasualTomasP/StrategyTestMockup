@@ -119,19 +119,20 @@
     nav.remember("strategy", id);
     $("name").textContent = id;
     $("saveas").hidden = false;
-    $("history").hidden = S.cur.readonly;
+    $("history").hidden = $("save").hidden = S.cur.readonly;
     $("saveas").textContent = S.cur.readonly ? "Save as mine" : "Save as";
     const files = S.cur.readonly ? ["strategy.py"] : S.cur.files.concat(["presets"]);
     $("tabs").innerHTML = files.map((f) => `<button type="button" class="editor-tab mono" data-file="${f}">${f}</button>`).join("");
     $("tabs").querySelectorAll(".editor-tab").forEach((b) => b.addEventListener("click", () => openFile(b.dataset.file)));
     renderMeta();
-    renderFreeze();
+    $("freeze").value = ""; renderFreeze();               // a preset of the last strategy is not kept
     renderList();
     await openFile(files[0]);
   }
 
   function renderMeta() {
     const c = S.cur;
+    $("save").disabled = S.file === "presets" || !!S.viewing;       // nothing editable is open
     $("saved").textContent = c.readonly ? `v${c.version} · library (read-only)` : `v${c.version}${S.dirty ? " · unsaved" : ""}`;
   }
 
@@ -202,7 +203,7 @@
         S.savedText = f.content;
         S.dirty = ed.get() !== f.content;
       }
-      renderMeta();
+      renderMeta(); renderFreeze();
       if (!quiet) toast(`Saved ${S.cur.id}/${S.file} · v${r.version}`);
       S.list = await api.get("/api/strategies"); renderList();
     } catch (e) { toast(e.message, true); }
@@ -270,6 +271,7 @@
     ed.set(f.content, file.endsWith(".yaml") ? "yaml" : "python", true);
     $("viewing").firstElementChild.textContent = `Viewing v${version}`;
     $("viewing").hidden = false;
+    renderMeta();
   }
 
   async function showHistory() {
@@ -333,9 +335,10 @@
 
   /* ---------- export (milestone 12) ---------- */
   function renderFreeze() {
-    const c = S.cur;
+    const c = S.cur, keep = $("freeze").value;
     $("freeze").innerHTML = `<option value="">${fmt.esc(c.id)}@${fmt.esc(c.version)} · current params</option>` +
       (c.presets || []).map((p) => `<option value="${fmt.esc(p)}">${fmt.esc(c.id)}@${fmt.esc(p)}</option>`).join("");
+    $("freeze").value = (c.presets || []).includes(keep) ? keep : "";
   }
 
   async function exportStrategy() {
@@ -381,6 +384,7 @@
     $("back-current").addEventListener("click", () => openFile(S.file).catch((e) => toast(e.message, true)));
     $("search").addEventListener("input", renderList);
     $("new").addEventListener("click", () => newStrategy().catch((e) => toast(e.message, true)));
+    $("save").addEventListener("click", () => (S.dirty ? save(false) : toast(`Already saved · v${S.cur.version}`)));
     $("saveas").addEventListener("click", () => saveAs().catch((e) => toast(e.message, true)));
     $("validate").addEventListener("click", () => check("validate", $("validate")));
     $("probe").addEventListener("click", () => check("probe", $("probe")));

@@ -64,15 +64,15 @@
         <button class="zbtn" type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
         <span class="sw-ctl"><input id="ind-on" type="checkbox" role="switch" class="sw" aria-label="Show indicators" checked>
           <button class="zbtn" type="button" id="ind-btn" aria-haspopup="dialog" aria-expanded="false">Indicators</button></span>
-        <span class="sw-ctl" id="info-ctl" hidden><input id="info-on" type="checkbox" role="switch" class="sw" aria-controls="info">
-          <label class="zbtn" for="info-on">Chart info</label></span>
+        <span class="sw-ctl" id="info-ctl" hidden><span id="info-dot" class="st-dot Pass" role="img"></span>
+          <button class="zbtn" type="button" id="info-btn" aria-controls="info" aria-expanded="false">Chart checks</button></span>
       </div>
     </div>
     <div id="chart" class="zoomable"><div class="empty">Generate a market.</div></div>
     <div id="chart-tip" class="chart-tip" hidden></div>
     <div id="chart-cross" class="chart-cross" hidden></div>
-    <div style="display:flex;flex-direction:column;gap:4px"><div class="between" style="font-size:11px;color:var(--muted)"><span id="strip-lbl">Index regime</span><span id="zoom-info" title="Scroll to zoom, drag to move, double-click for everything"></span></div><div id="strip"></div></div>
-    <div id="info" class="info-pop" role="group" aria-label="Chart info" hidden>
+    <div style="display:flex;flex-direction:column;gap:4px"><div class="between" style="font-size:11px;color:var(--muted)"><span id="strip-lbl">Index regime</span><span id="zoom-info" title="Scroll to zoom, drag to move, double-click for everything. Hold Ctrl over a candle for its details."></span></div><div id="strip"></div></div>
+    <div id="info" class="info-pop" role="group" aria-label="Chart checks" hidden>
     <section id="checks-card"><div class="section-title">Realism checks</div>
       <div class="scroll-x"><table><thead><tr><th>Check</th><th>Value</th><th>Target</th><th>Status</th></tr></thead><tbody id="checks"></tbody></table></div></section>
     <section id="regimes-card"><div class="section-title" id="regimes-title">Regimes</div>
