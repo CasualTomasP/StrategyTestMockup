@@ -102,6 +102,9 @@ select.fld { text-overflow: ellipsis; }
 .btn2 { height: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
   font: inherit; font-size: 12px; cursor: pointer; padding: 0 10px; }
 .btn:disabled, .btn2:disabled { opacity: .55; cursor: default; }
+/* a button that cannot be used is hidden; it stays while it works, in dialogs and in the jobs list */
+:is(.btn, .btn2, .linkbtn):disabled:not(.busy, dialog *, .jobs-pop *) { display: none; }
+.tv-tools .zbtn:disabled { visibility: hidden; }     /* keeps its place, so Next stays under the pointer */
 .btn.busy, .btn2.busy { cursor: progress; }
 .btn.busy, .btn2.busy { position: relative; color: transparent !important; }
 .btn.busy::after, .btn2.busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px;
@@ -500,7 +503,7 @@ html.maximized #titlebar b { display: none; }
 .setcol > * { flex-shrink: 0; }
 .setcol > .linkbtn, #st-data .linkbtn { align-self: flex-start; }
 .setcol > .seg-line, .setcol .seg-line:has(select), #stock-new, #fx-year { max-width: 260px; }
-.setcol .side-foot { flex-flow: row wrap; align-items: center; } .setcol .side-foot .sub { flex: 1; } .setcol .side-foot .progress { order: -1; flex: 1 0 100%; }
+.setcol .side-foot { min-height: 28px; flex-flow: row wrap; align-items: center; } .setcol .side-foot .sub { flex: 1; } .setcol .side-foot .progress { order: -1; flex: 1 0 100%; }
 /* coverage grids (picker, progress and result); forex pairs, stock tickers and stock tick days look alike */
 #st-bars, #st-ticks { display: flex; flex-direction: column; gap: 10px; }
 .tk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }

@@ -3,15 +3,17 @@
 {% block body %}
 <div class="bench">
   <header class="topbar">
-    <h1>Runs</h1>
+    <h1 class="sr-only">Runs</h1>
+    <div class="row seg bar" id="view" role="radiogroup" aria-label="Kind of run">
+      <button class="zbtn on" type="button" role="radio" aria-checked="true" data-v="backtests">Backtests</button><button class="zbtn" type="button" role="radio" aria-checked="false" tabindex="-1" data-v="robustness">Robustness</button>
+    </div>
     <input id="q" class="fld" style="width:320px" aria-label="Filter" placeholder="Strategy, market or note">
     <span class="grow1"></span>
-    <button class="btn2" type="button" id="export-log">Export log (CSV)</button>
-    <button class="btn2" type="button" id="export-run">Export run</button>
-    <button class="btn2" type="button" id="to-backtest" disabled title="Select one run">Open in Backtest</button>
-    <button class="btn2" type="button" id="open">Open report</button>
+    <button class="btn2" type="button" id="export-log" hidden>Export log (CSV)</button>
+    <button class="btn2" type="button" id="export-run" hidden>Export run</button>
+    <button class="btn2" type="button" id="open" hidden>Open report</button>
     <button class="btn2 neg-text" type="button" id="delete" hidden>Delete 0</button>
-    <button class="btn" type="button" id="compare">Compare 0 selected</button>
+    <button class="btn" type="button" id="compare" hidden>Compare 0 selected</button>
   </header>
   <div class="work">
 <main class="main">

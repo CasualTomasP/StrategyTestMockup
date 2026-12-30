@@ -68,13 +68,8 @@
     $("rs").innerHTML = (mine.length ? `<optgroup label="Mine">${mine.map(opt).join("")}</optgroup>` : "") + `<optgroup label="Library">${lib.map(opt).join("")}</optgroup>`;
     let want = (nav.param("strategy") || nav.recall("strategy", "") || "").split("@")[0];
     let wantSetup = "";
-    const run = nav.param("run");
-    if (run) {                                   // Backtest: "Test robustness"
-      try { want = (await api.get(`/api/runs/${encodeURIComponent(run)}/setup`)).base; wantSetup = "r:" + run; }
-      catch (e) { toast(e.message, true); }
-    }
     const job = (await api.get("/api/jobs")).find((j) => j.kind === "robustness" && (j.status === "running" || j.status === "queued"));
-    if (job && !run) {                           // a preset job runs "id@preset"
+    if (job) {                           // a preset job runs "id@preset"
       const [id, preset] = job.strategy.split("@");
       want = job.strategy.includes("+") ? job.strategy : id;
       if (preset && !job.strategy.includes("+")) wantSetup = "p:" + preset;
@@ -241,7 +236,7 @@
     $("prog").hidden = !on;
     $("run").hidden = on;
     $("cancel").hidden = !on;
-    $("cancel").disabled = false;
+    $("cancel").disabled = false; $("cancel").classList.remove("busy");
     $("vault").disabled = on;
     editState();
     $("prog").firstElementChild.style.width = "0";
@@ -405,7 +400,7 @@
     });
     $("cancel").addEventListener("click", () => {
       if (!jobId) return;
-      $("cancel").disabled = true;
+      $("cancel").disabled = true; $("cancel").classList.add("busy");
       api.del(`/api/jobs/${jobId}`).catch((e) => toast(e.message, true));
     });
     $("rp").addEventListener("change", () => Promise.all([loadVault(), loadAttempts()]).catch((e) => toast(e.message, true)));

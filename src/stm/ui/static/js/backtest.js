@@ -239,7 +239,7 @@
     $("run").classList.toggle("busy", on && S.saving);
     $("run").disabled = on && S.saving;
     $("cancel-run").hidden = !on;
-    $("cancel-run").disabled = false;
+    $("cancel-run").disabled = false; $("cancel-run").classList.remove("busy");
     $("run-prog").hidden = !on;
     $("run-prog").firstElementChild.style.width = "0";
     $("results").style.opacity = on ? ".55" : "";
@@ -454,10 +454,8 @@
     const same = was ? (res.trades || []).findIndex((t) => id(t) === id(was)) : -1;      // a live re-run keeps the open trade
     if (same < 0) STM.tradeView.close(true);
     S.shown = res;
-    ["to-robust", "twin"].forEach((id) => {
-      $(id).disabled = !res.run_id || (id === "twin" && !!TW.run);
-      $(id).title = res.run_id ? "" : "Run first to save this setup";
-    });
+    $("twin").disabled = !res.run_id || !!TW.run;            // a preview is not saved
+    $("pin").hidden = false;
     if (TW.shown && TW.shown !== res.run_id) twinClose();
     const ks = s.kill_switch;
     const paused = !ks ? "" : !ks.resume ? `Trading stopped ${ks.first}` : `Paused ${ks.count}×, last ${ks.last}${ks.stopped ? ", still stopped" : ""}`;
@@ -583,16 +581,15 @@
     $("reset").addEventListener("click", async () => { renderParams(currentPresetValues()); await onProfile(); scheduleLive(); });
     $("mkt").addEventListener("change", async () => { await onMarket(); scheduleLive(); });
     await onMarket();
-    $("strat").addEventListener("change", async () => { restored = null; await onStrategy(); if (STM.tradeView.close(true)) pickFig(fig); S.last = S.shown = null; twinClose(); $("to-robust").disabled = true; showLatest().catch(() => {}); });
+    $("strat").addEventListener("change", async () => { restored = null; await onStrategy(); if (STM.tradeView.close(true)) pickFig(fig); S.last = S.shown = null; twinClose(); $("pin").hidden = true; showLatest().catch(() => {}); });
     $("mkt").addEventListener("change", () => { restored = null; twinClose(); });
     $("twin").addEventListener("click", twin);
     ["from", "to"].forEach((id) => $(id).addEventListener("change", scheduleLive));
     $("cancel-run").addEventListener("click", () => {
       if (!jobId) return;
-      $("cancel-run").disabled = true;
+      $("cancel-run").disabled = true; $("cancel-run").classList.add("busy");
       api.del(`/api/jobs/${jobId}`).catch((e) => toast(e.message, true));
     });
-    $("to-robust").addEventListener("click", () => nav.go("robustness", { run: S.last.run_id }));
     document.querySelectorAll("details.sec").forEach((d) => {
       d.open = nav.recall("bt." + d.id, d.open);
       d.addEventListener("toggle", () => nav.remember("bt." + d.id, d.open));

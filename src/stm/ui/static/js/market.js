@@ -246,7 +246,7 @@
       else if (v.have + 0.02 < stop().y) why = "Download more data first.";
     }
     $("gen").disabled = !!why;
-    $("gen").title = why;
+    if ($("gen-progress").hidden) $("gen-msg").textContent = badSeed ? "" : why;     // the button is hidden then
     $("gen").textContent = real ? "Build market" : "Generate market";
   }
 

@@ -3,9 +3,8 @@
   "use strict";
   const { api, busy, toast, fmt, nav } = STM;
   const $ = (id) => document.getElementById(id);
-  let rows = [];
+  let all = { backtests: [], robustness: [] }, view = "backtests", rows = [];      // rows: the list on screen
   let sort = { key: "run_id", dir: -1 };                  // newest first
-  const isTest = (id) => String(id).startsWith("rb-");       // a robustness test, not a backtest
   const SHORT = 60;
   let ms = null, mine = null;      // ms: selection (rows and checkboxes are one set); mine: ids of existing strategies
 
@@ -26,7 +25,7 @@
 
   function runMenu(ids) {
     const n = ids.length, del = { label: n > 1 ? `Delete ${n} runs` : "Delete run", danger: true, run: deleteSelected };
-    if (ids.some(isTest)) return n > 1 ? [del] : [{ label: "Open report", run: () => openReport(ids[0]) }, del];
+    if (view === "robustness") return n > 1 ? [del] : [{ label: "Open report", run: () => openReport(ids[0]) }, del];
     if (n > 1) return [{ label: `Compare ${n} runs`, run: compare }, { label: `Export ${n} runs`, run: () => exportRuns(ids) }, del];
     const id = ids[0];
     return [{ label: "Open in Backtest", run: () => toBacktest(id) }, { label: "Open report", run: () => openReport(id) },
@@ -38,14 +37,21 @@
       api.get("/api/robustness").catch((e) => { toast(e.message, true); return []; }), api.get("/api/strategies").catch(() => null)]);
     const versions = strategies && new Map(strategies.map((s) => [s.id, String(s.version)]));
     mine = versions && new Set(versions.keys());
-    rows = sorted(runs.concat(tests.map((t) => testRow(t, versions))), { key: "run_id", dir: -1 });   // newest first (the order behind equal sort keys)
+    all = { backtests: runs.reverse(), robustness: tests.map((t) => testRow(t, versions)).reverse() };   // newest first (the order behind equal sort keys)
+    show(view);
+  }
+
+  function show(v) {
+    view = v; rows = all[v];
+    $("export-log").hidden = v !== "backtests" || !rows.length;
+    $("tbl").querySelector("th:last-child").hidden = v !== "backtests";       // tests are not exported
     render();
   }
 
   function testRow(t, versions) {
     const now = versions && t.strategy.split("+").map((s) => versions.get(s)).join("+");
-    return { ...t, run_id: t.id, date: t.created, kind: "Robustness test", strategy: t.version && !t.strategy.includes("+") ? `${t.strategy}@${t.version}` : t.strategy,
-      outdated: t.outdated || !!(t.version && now && now !== t.version), notes: "", export_status: "" };
+    return { ...t, run_id: t.id, strategy: t.version && !t.strategy.includes("+") ? `${t.strategy}@${t.version}` : t.strategy,
+      outdated: t.outdated || !!(t.version && now && now !== t.version), notes: "" };
   }
 
   function pctCell(v) {
@@ -66,13 +72,13 @@
     if (isShort(r) && (k === "cagr" || k === "sharpe")) return null;
     const v = r[k];
     if (v === "" || v === undefined || v === null) return null;
-    return NUMERIC.includes(k) ? parseFloat(v) : k === "run_id" ? `${(r.date || "").slice(0, 16)} ${String(v).replace(/\D/g, "").padStart(9, "0")}` : String(v).toLowerCase();
+    return NUMERIC.includes(k) ? parseFloat(v) : k === "run_id" ? Number(String(v).replace(/\D/g, "")) : String(v).toLowerCase();
   }
-  function sorted(list, by = sort) {
+  function sorted(list) {
     return list.slice().sort((a, b) => {
-      const x = sortValue(a, by.key), y = sortValue(b, by.key);
+      const x = sortValue(a, sort.key), y = sortValue(b, sort.key);
       if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;       // empty values last, both ways
-      return (x > y ? 1 : x < y ? -1 : 0) * by.dir;
+      return (x > y ? 1 : x < y ? -1 : 0) * sort.dir;
     });
   }
   const length = (r) => (!r.days ? "–" : Number(r.days) < 252 ? `${r.days} d` : `${+(r.days / 252).toFixed(1)} y`);
@@ -96,7 +102,7 @@
     });
     $("rows").innerHTML = shown.map((r) => `<tr data-id="${fmt.esc(r.run_id)}" tabindex="-1" aria-selected="false" title="${fmt.esc(r.notes || "")}">
       <td><input type="checkbox" class="sw" aria-label="Select ${fmt.esc(r.run_id)}" data-sel="${fmt.esc(r.run_id)}"></td>
-      <td class="num" style="color:var(--muted)">${fmt.esc(r.run_id)}${r.notes ? `<span class="tag-mute">note</span>` : ""}${r.kind ? `<span class="tag-mute">robustness</span>` : ""}</td>
+      <td class="num" style="color:var(--muted)">${fmt.esc(r.run_id)}${r.notes ? `<span class="tag-mute">note</span>` : ""}</td>
       <td style="font-weight:500${gone(r) ? ";color:var(--muted)" : ""}" title="${gone(r) ? "This strategy has been deleted." : ""}">${fmt.esc(r.strategy)}</td>
       <td>${tagged(r.market)}${r.used_ticks === "true" ? ` <span class="muted" style="font-size:11px" title="Replayed trade by trade on days with tick data">tick</span>` : ""}</td>
       <td class="num">${length(r)}</td><td class="num">${pctCell(r.return_pct)}</td>
@@ -104,9 +110,9 @@
       ${isShort(r) ? `<td ${NEEDS}</td>` : `<td class="num">${r.sharpe === "" || r.sharpe === null ? "–" : parseFloat(r.sharpe).toFixed(2)}</td>`}
       <td class="num" title="${fmt.esc(r.no_trades || "")}">${fmt.esc(r.trades)}</td>
       <td style="color:var(--muted)">${verdictCell(r)}</td>
-      <td style="color:var(--accent)">${r.export_status ? "Exported" : ""}</td></tr>`).join("")
+      ${view === "backtests" ? `<td style="color:var(--accent)">${r.export_status ? "Exported" : ""}</td>` : ""}</tr>`).join("")
       || `<tr><td colspan="12" class="muted">${rows.length ? `No runs match. <button type="button" class="linkbtn" data-act="clear">Clear filter</button>`
-        : "No Backtest or Robustness test has run yet."}</td></tr>`;
+        : !all.backtests.length && !all.robustness.length ? "No Backtest or Robustness test has run yet." : view === "backtests" ? "No Backtest has run yet." : "No Robustness test has run yet."}</td></tr>`;
     $("rows").querySelectorAll("tr[data-id]").forEach((tr) => tr.addEventListener("dblclick", () => openReport(tr.dataset.id)));
     const clear = $("rows").querySelector('[data-act="clear"]');
     if (clear) clear.addEventListener("click", () => { $("q").value = ""; render(); $("q").focus(); });
@@ -127,13 +133,10 @@
     $("compare").textContent = `Compare ${sel.size} selected`;
     $("delete").hidden = !sel.size;
     $("delete").textContent = `Delete ${sel.size}`;
-    const tests = Array.from(sel).some(isTest), only = "Backtests only";
-    $("to-backtest").disabled = tests || sel.size !== 1;
-    $("to-backtest").title = tests ? only : sel.size === 1 ? "" : "Select one run";
-    ["compare", "export-run"].forEach((id) => { $(id).disabled = tests; $(id).title = tests ? only : ""; });
+    $("open").hidden = sel.size !== 1;
+    $("export-run").hidden = view !== "backtests" || !sel.size;
+    $("compare").hidden = view !== "backtests" || sel.size < 2;
   }
-
-  function firstSelected() { return ms.sel.size ? ms.ids()[0] : (rows[0] && rows[0].run_id); }
 
   /* ---------- delete ---------- */
   function deleteSelected() {
@@ -146,7 +149,7 @@
     const at = Math.max(0, Math.min(...ids.map((id) => rows.findIndex((r) => r.run_id === id))));
     STM.dialog({
       title: n === 1 ? `Delete run ${ids[0]}?` : `Delete ${n} runs?`,
-      body: `${n === 1 ? "" : `<div class="dlg-names">${fmt.esc(list)}</div>`}<div>${ids.every(isTest) ? "Their reports and results" : "Their reports, trades and risk logs"} are deleted. This cannot be undone.</div>`
+      body: `${n === 1 ? "" : `<div class="dlg-names">${fmt.esc(list)}</div>`}<div>${view === "robustness" ? "Their reports and results" : "Their reports, trades and risk logs"} are deleted. This cannot be undone.</div>`
         + (shared ? `<div>${shared} shared ${shared === 1 ? "trade is" : "trades are"} deleted too.</div>` : "")
         + (exported ? `<div>${exported} ${exported === 1 ? "was" : "were"} exported; the files in exports\\runs are kept.</div>` : ""),
       confirmLabel: label,
@@ -168,8 +171,7 @@
   }
 
   function openReport(id) {
-    if (!id) return toast("No run selected", true);
-    window.open(`/api/${isTest(id) ? "robustness" : "runs"}/${encodeURIComponent(id)}/report`, "_blank");
+    window.open(`/api/${view === "robustness" ? "robustness" : "runs"}/${encodeURIComponent(id)}/report`, "_blank");
   }
 
   document.addEventListener("DOMContentLoaded", async () => {
@@ -178,9 +180,10 @@
       menu: runMenu,
     });
     $("tbl").tabIndex = -1;
+    const tab = STM.seg($("view"), (v) => { history.replaceState(null, "", `#${v}`); show(v); });     // a reload keeps the list
+    if (location.hash === "#robustness") { view = "robustness"; tab.set(view); }
     $("delete").addEventListener("click", deleteSelected);
     $("q").addEventListener("input", render);
-    $("to-backtest").addEventListener("click", () => toBacktest(ms.ids()[0]));
     $("tbl").querySelector("thead").addEventListener("click", (e) => {
       const b = e.target.closest("[data-sort]");
       if (!b) return;
@@ -189,14 +192,14 @@
     });
     $("tbl").addEventListener("keydown", (e) => {
       const tr = e.target.closest("tr[data-id]");
-      if (e.key === "F2" && tr && !isTest(tr.dataset.id)) { e.preventDefault(); editNote(tr.dataset.id); }
+      if (e.key === "F2" && tr && view === "backtests") { e.preventDefault(); editNote(tr.dataset.id); }
     });
-    $("open").addEventListener("click", () => openReport(firstSelected()));
+    $("open").addEventListener("click", () => openReport(ms.ids()[0]));
     $("export-log").addEventListener("click", () => busy($("export-log"), async () => {
       const r = await api.post("/api/runs/export-log", { filter: $("q").value.trim() });
       toast(`Run log exported to ${r.file}`);
     }));
-    $("export-run").addEventListener("click", () => exportRuns(ms.sel.size ? ms.ids() : rows.filter((r) => !isTest(r.run_id)).slice(0, 1).map((r) => r.run_id)));
+    $("export-run").addEventListener("click", () => exportRuns(ms.ids()));
     $("compare").addEventListener("click", compare);
     try { await load(); } catch (e) { toast(e.message, true); }
   });
