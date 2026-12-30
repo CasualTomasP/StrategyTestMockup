@@ -19,7 +19,7 @@
       [".tab", { Strategy: "Write, validate and export strategies.", Market: "Build the markets your strategies trade on.",
         Risk: "Rules that size, shrink or block trades, with drawings of what they do.",
         Backtest: "Run a strategy on a market and read profit, drawdown and trades.", Robustness: "Stress-test a strategy to see if the edge is real or luck.",
-        Runs: "Compare, export or delete saved backtest runs.",
+        Runs: "Saved backtests and robustness tests.",
         Setup: "Download market data, manage saved markets and connect Claude." }],
       ["#hints-pill", "Hints on: help clouds show on hover. Hints off: hold Ctrl over anything to see its hint."],
     ],
@@ -122,7 +122,7 @@
         Market: "A generated market where the strategy did worst.", CAGR: "Yearly growth in that market.", "Max DD": "Largest fall from a peak in that market." }],
     ],
     runs: [
-      ["#q", "Filter runs by strategy, market or note."], ["#export-log", "Download the trade log of the selected runs as CSV."],
+      ["#q", "Filter by strategy, market or note."], ["#export-log", "Download the trade log of the selected runs as CSV."],
       ["#export-run", "Export the selected run with its settings."], ["#open", "Open the full report of the selected run."],
       ["#delete", "Delete the selected runs. Asks first."], ["#compare", "Compare the selected runs side by side. Select 2 or more."],
       ["[data-sel]", "Select this run."],

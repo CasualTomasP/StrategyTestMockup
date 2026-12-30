@@ -1,20 +1,25 @@
 {% extends "shell.html" %}
 {% block title %}Runs{% endblock %}
 {% block body %}
-<main class="main" style="min-height:0">
-  <div style="display:flex;gap:10px;align-items:flex-end">
-    <div style="width:320px"><label class="lbl" for="q">Filter</label><input id="q" class="fld" style="height:28px;font-size:12px" placeholder="Strategy, market or note"></div>
-    <div style="flex:1"></div>
+<div class="bench">
+  <header class="topbar">
+    <h1>Runs</h1>
+    <input id="q" class="fld" style="width:320px" aria-label="Filter" placeholder="Strategy, market or note">
+    <span class="grow1"></span>
     <button class="btn2" type="button" id="export-log">Export log (CSV)</button>
     <button class="btn2" type="button" id="export-run">Export run</button>
     <button class="btn2" type="button" id="to-backtest" disabled title="Select one run">Open in Backtest</button>
     <button class="btn2" type="button" id="open">Open report</button>
     <button class="btn2 neg-text" type="button" id="delete" hidden>Delete 0</button>
     <button class="btn" type="button" id="compare">Compare 0 selected</button>
-  </div>
+  </header>
+  <div class="work">
+<main class="main">
   <section class="card" style="padding:8px;min-height:0"><div class="scroll-x scroll-y" id="scr" style="max-height:600px"><table id="tbl" aria-label="Runs">
     <thead><tr><th><span style="position:absolute;left:-9999px">Select</span></th><th><button type="button" data-sort="run_id">Run</button></th><th><button type="button" data-sort="strategy">Strategy</button></th><th><button type="button" data-sort="market">Market</button></th><th><button type="button" data-sort="days">Length</button></th><th><button type="button" data-sort="return_pct">Net return</button></th><th><button type="button" data-sort="cagr">CAGR</button></th><th><button type="button" data-sort="max_dd">Max DD</button></th><th><button type="button" data-sort="sharpe">Sharpe</button></th><th><button type="button" data-sort="trades">Trades</button></th><th><button type="button" data-sort="verdict">Verdict</button></th><th><button type="button" data-sort="export_status">Export</button></th></tr></thead>
     <tbody id="rows"></tbody></table></div></section>
 </main>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}<script src="/static/js/runs.js"></script>{% endblock %}
