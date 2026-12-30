@@ -44,31 +44,25 @@
   }
   /* no picking: forex has one set; stocks use everything, or the ticker list for single sessions (ticks are downloaded for it only) */
   const realPreset = () => presets.find((x) => x.kind === "real" && (isFx() ? x.class === "forex" : x.class !== "forex" && x.coverage.broad === !isIntraweek()));
-  /* real forex: the imported pairs, the picked ones (default: those with USD) and the days they share */
-  const imported = () => (realPreset() || {}).pairs || [];
-  const picked = () => {
-    const usd = imported().filter((x) => x.symbol.includes("USD"));
-    const on = ST.pairs || (usd.length ? usd : imported()).map((x) => x.symbol);
-    return imported().filter((x) => on.includes(x.symbol));
-  };
-  function fxRange() {
-    const ps = picked(), first = ps.map((x) => x.first).sort().pop(), last = ps.map((x) => x.last).sort()[0];
-    return ps.length && first <= last ? { first, last } : {};
+  /* real forex: every imported pair that is on in Setup and covers the length up to the End day */
+  const imported = () => ((realPreset() || {}).pairs || []).filter((x) => x.on);
+  function weekdays(first, end) {
+    const a = Date.parse(first), n = Math.round((Date.parse(end) - a) / 864e5) + 1, wd = new Date(a).getUTCDay();
+    let k = Math.floor(n / 7) * 5;
+    for (let i = 0; i < n % 7; i++) if ((wd + i) % 7 % 6) k++;
+    return Math.max(0, k);
   }
-  /* sessions from the first shared day to the End day, and whether the length asks for more */
-  function fxSessions() {
-    const r = fxRange(), end = $("end-day").value || r.last;
-    let n = 0;
-    for (let t = Date.parse(r.first); t <= Date.parse(end); t += 864e5) if (new Date(t).getUTCDay() % 6) n++;
-    return n;
-  }
-  const fxShort = () => !!fxRange().first && fxSessions() * 1.02 < (stop().y ? stop().y * 260 : stop().d || 1);
+  const fxNeed = () => (stop().y ? stop().y * 260 : stop().d || 1);
+  const covering = (end) => imported().filter((x) => x.last >= end && weekdays(x.first, end) * 1.02 >= fxNeed());
+  /* the newest day that the most pairs reach */
+  const fxLast = () => imported().map((x) => x.last).sort().reverse()
+    .reduce((a, d) => (covering(d).length > covering(a).length ? d : a), imported().map((x) => x.last).sort().pop() || "");
+  const fxShort = () => !!$("end-day").value && !covering($("end-day").value).length;
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const dparts = (d) => { const [y, m, dd] = d.split("-").map(Number); return { y, m, dd, wd: new Date(Date.UTC(y, m - 1, dd)).getUTCDay() }; };
   const dayLong = (d) => { const p = dparts(d); return `${DAYS[p.wd]} ${p.dd} ${MONTHS[p.m - 1]} ${p.y}`; };
   const dayShort = (d) => { const p = dparts(d); return `${p.dd} ${MONTHS[p.m - 1]} ${p.y}`; };
-  const dayNoYear = (d) => { const p = dparts(d); return `${p.dd} ${MONTHS[p.m - 1]}`; };
 
   function saveState() { nav.remember("market.state", ST); }
 
@@ -143,39 +137,28 @@
     const p = realPreset(), hint = $("len-hint");
     hint.hidden = true;
     $("real-none").hidden = !(isReal() && p && (isFx() ? !imported().length : isIntraweek() ? !dayRows.length : !p.coverage.first));
-    $("real-none-txt").textContent = isFx() ? "No forex data yet." : isIntraweek() ? "No complete day yet." : "No real data yet.";
-    if (!isReal() && stop().d > 5) {
-      hint.textContent = "Length sets how many trading sessions of minute bars are generated. Ticks and quotes are generated only for the last 5 sessions, so earlier sessions are tested on bars alone. Longer lengths take longer to generate.";
-      hint.hidden = false;
-    }
-    if (!p) { $("real-info").innerHTML = ""; return; }
+    $("real-none-txt").textContent = isFx() ? (((p || {}).pairs || []).length ? "All pairs are off." : "No forex data yet.") : isIntraweek() ? "No complete day yet." : "No real data yet.";
+    if (!p || !isReal()) { $("real-info").innerHTML = ""; return; }
     if (isFx()) {
-      const on = new Set(picked().map((x) => x.symbol)), r = fxRange();
-      const tag = picked().some((x) => x.spread) ? `<span class="tag-mute" title="${SPREAD_TIP}">Spread estimated</span>` : "";
-      const held = document.activeElement && document.activeElement.dataset.fx;
-      $("real-info").innerHTML = !imported().length ? "" : statusCard(r.first ? "Pass" : "Mute", r.first ? `${dayShort(r.first)} – ${dayShort(r.last)}` : on.size ? "No shared days" : "No pair picked")
-        + `<div class="tk-grid">${imported().map((x) => `<label class="chk" title="${dayShort(x.first)} – ${dayShort(x.last)}"><input type="checkbox" role="switch" class="sw" data-fx="${x.symbol}"${on.has(x.symbol) ? " checked" : ""}>${x.symbol}</label>`).join("")}</div>${tag}`;
-      const back = held && $("real-info").querySelector(`[data-fx="${held}"]`);
-      if (back) back.focus({ preventScroll: true });
+      const end = $("end-day").value, on = end ? covering(end) : [];
+      const tag = on.some((x) => x.spread) ? `<span class="tag-mute" title="${SPREAD_TIP}">Spread estimated</span>` : "";
+      $("real-info").innerHTML = !imported().length ? "" : statusCard(on.length ? "Pass" : "Mute", `${plural(on.length, "pair")}${end ? ` · to ${dayShort(end)}` : ""}`) + tag;
       if (fxShort()) {
-        const n = fxSessions();
+        const n = Math.max(0, ...imported().filter((x) => x.last >= end).map((x) => weekdays(x.first, end)));
         hint.innerHTML = `Only ${n < 260 ? plural(n, "day") : `${Math.floor(n / 260)}Y`} up to the End day. <button class="linkbtn" type="button">Get more</button>`; hint.hidden = false;
       }
       return;
     }
     if (isIntraweek()) {
       const days = windowDays(), miss = missingDays();
-      $("real-info").innerHTML = !days.length ? "" : `<div class="tk-grid" role="list">${days.map((d) => {
-        const no = miss.includes(d), word = `${dayLong(d)}, ${no ? "not downloaded" : "downloaded"}`;
-        return `<div class="tk" role="listitem" data-state="${no ? "none" : "ok"}" title="${word}" aria-label="${word}"><span>${no ? "" : "✓ "}${dayNoYear(d)}</span></div>`; }).join("")}</div>`
-        + (miss.length ? `<button class="btn2" type="button" id="day-get">Download ${plural(miss.length, "day")}</button>` : "");
+      $("real-info").innerHTML = !days.length ? "" : statusCard(miss.length ? "Mute" : "Pass", `${days.length - miss.length} of ${plural(days.length, "day")} downloaded`)
+        + (miss.length ? `<button class="linkbtn" type="button" id="day-get" style="align-self:flex-start">Get more</button>` : "");
       return;
     }
     const c = p.coverage, v = barCoverage(p), need = stop().y;
     const short = v.have + 0.02 < need;
     const behind = c.last && c.symbols.some((s) => s.symbol === p.benchmark && s.stale);
-    $("real-info").innerHTML = statusCard(short || v.k < v.n ? "Mute" : behind ? "Watch" : "Pass", v.k && c.last ? `${v.k} of ${v.n} · to ${dayShort(c.last)}` : `${v.k} of ${v.n} downloaded`)
-      + (!fiveMin() ? `<div class="sub">${v.n - 1} symbols, ${c.delisted} delisted. Missing bars are filled.</div>` : "");
+    $("real-info").innerHTML = statusCard(short || v.k < v.n ? "Mute" : behind ? "Watch" : "Pass", v.k && c.last ? `${v.k} of ${v.n} · to ${dayShort(c.last)}` : `${v.k} of ${v.n} downloaded`);
     if (short && (fiveMin() || v.have)) {
       hint.innerHTML = `Only ${Math.floor(v.have) || "&lt;1"}Y of ${fiveMin() ? "minute " : ""}data downloaded. <button class="linkbtn" type="button">Get more</button>`; hint.hidden = false;
     }
@@ -200,9 +183,14 @@
   }
   /* real forex: any day of the imported range, the newest unless the user picked one */
   function endDay() {
-    const el = $("end-day"), c = fxRange();
-    el.min = c.first || ""; el.max = c.last || ""; el.disabled = !c.first;
-    if (!el.dataset.picked || !el.value || el.value < el.min || el.value > el.max) el.value = c.last || "";
+    const el = $("end-day"), all = imported();
+    el.min = all.map((x) => x.first).sort()[0] || ""; el.max = all.map((x) => x.last).sort().pop() || ""; el.disabled = !all.length;
+    if (!el.dataset.picked || !el.value || el.value < el.min || el.value > el.max) el.value = fxLast();
+    if (stop().d === 5 && el.value) {                  // a week is Monday to Friday: show its Friday
+      const t = Date.parse(el.value), iso = (add) => new Date(t + add * 864e5).toISOString().slice(0, 10);
+      const off = 5 - (new Date(t).getUTCDay() || 7);
+      el.value = iso(off) <= el.max ? iso(off) : iso(off - 7);
+    }
   }
   function drawDays() {
     if (isFx()) {
@@ -244,8 +232,7 @@
     else if ($("gen-err").textContent === bad) { $("gen-err").textContent = ""; $("gen-err").hidden = true; }
     if (real && isFx()) {
       const day = $("end-day");
-      if (!imported().length) why = "Download forex data first.";
-      else if (!fxRange().first) why = picked().length ? "These pairs share no days." : "Pick a pair.";
+      if (!imported().length) why = "Download or turn on a forex pair first.";
       else if (!day.value || !day.checkValidity()) why = "Pick a day inside the imported range.";
       else if (fxShort()) why = "Download more data first.";
     } else if (real && isIntraweek()) {
@@ -614,7 +601,7 @@
     if (fx) { if (t.d) body.days = t.d; else if (t.h) body.hours = t.h; }
     else if (t.d) body.days = t.d;
     else if (!real) body.options = shockOptions();
-    if (real && fx) { body.day = $("end-day").value; body.pairs = picked().map((x) => x.symbol); }
+    if (real && fx) { body.day = $("end-day").value; body.pairs = covering(body.day).map((x) => x.symbol); }
     else if (real && t.d) { body.day = $("day").value; nav.remember("market.day", body.day); }
     if (fiveMin()) body.bars = "5Min";
     const bar = $("gen-progress"), err = $("gen-err");
@@ -690,11 +677,6 @@
     $("export").addEventListener("click", () => exportMarkets(current ? [current.id] : []).catch(() => {}));
     $("sym").addEventListener("change", (e) => showSymbol(e.target.value));
     $("real-info").addEventListener("click", (e) => { if (e.target.id === "day-get") nav.go("setup", { data: "ticks", days: missingDays().join(",") }); });
-    $("real-info").addEventListener("change", (e) => {
-      const on = new Set(picked().map((x) => x.symbol)), s = e.target.dataset.fx;
-      if (e.target.checked) on.add(s); else on.delete(s);
-      ST.pairs = [...on]; saveState(); drawDays();
-    });
     $("len-hint").addEventListener("click", (e) => { if (e.target.closest("button")) nav.go("setup", isFx() ? null : { data: "bars", years: stop().y }); });
     $("day").addEventListener("change", () => { nav.remember("market.day", $("day").value); drawDays(); });
     $("day-retry").addEventListener("click", loadDays);

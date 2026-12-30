@@ -36,8 +36,11 @@
   }
 
   /* ---------- the grid: one tab stop, arrows move, Space selects, Enter shows details ---------- */
+  const useDot = (p) => (st && st.rows.some((r) => r.pair === p && r.tf === "M1" && r.status !== "failed")
+    ? `<input type="checkbox" role="switch" class="sw" data-use="${p}" aria-label="Use ${p} in Market"${st.off.includes(p) ? "" : " checked"}>` : "");
+
   function draw() {
-    const g = $("fx-grid");
+    const g = $("fx-grid"), use = (document.activeElement.dataset || {}).use;
     const had = g.contains(document.activeElement);
     const pairs = others().map(pairOf);
     const busy = [...selected, ...(job ? job.cells.slice(job.index) : [])];              // a dot on every currency with picked or running pairs that this view hides
@@ -48,7 +51,7 @@
     const head = (ks, text, full, r, c) => `<button type="button" data-r="${r}" data-c="${c}" data-head="${ks.join(" ")}"
       aria-pressed="${ks.length > 0 && ks.every((k) => selected.has(k))}" aria-label="${full}" title="${full}">${text}</button>`;
     let html = `<div class="fx-row" role="row"><span role="columnheader"></span>${pairs.map((p, i) =>
-      `<span role="columnheader">${head(openKeys(list.map((r) => [p, r])), p.replace(ccy, ""), p, 0, i + 1)}</span>`).join("")}</div>`;
+      `<span role="columnheader">${useDot(p)}${head(openKeys(list.map((r) => [p, r])), p.replace(ccy, ""), p, 0, i + 1)}</span>`).join("")}</div>`;
     list.forEach((row, ri) => {
       html += `<div class="fx-row" role="row"><span role="rowheader">${head(openKeys(pairs.map((p) => [p, row])), row.name, tf === "M1" ? row.name : `${row.name} ${row.y}`, ri + 1, 0)}</span>`;
       pairs.forEach((p, ci) => {
@@ -60,9 +63,11 @@
       html += "</div>";
     });
     g.innerHTML = html;
-    g.querySelectorAll("button").forEach((b) => { b.style.width = "100%"; b.tabIndex = -1; });
+    g.querySelectorAll("button").forEach((b) => { b.style.width = b.previousElementSibling ? "auto" : "100%"; b.tabIndex = -1; });
     const at = g.querySelector(`[data-r="${focus[0]}"][data-c="${focus[1]}"]:not(:disabled)`) || g.querySelector("button:not(:disabled)");
-    if (at) { at.tabIndex = 0; if (had) at.focus({ preventScroll: true }); }
+    if (at) { at.tabIndex = 0; if (had && !use) at.focus({ preventScroll: true }); }
+    const sw = use && g.querySelector(`[data-use="${use}"]`);
+    if (sw) sw.focus({ preventScroll: true });
     foot();
   }
 
@@ -225,6 +230,12 @@
       first = 2020; shown = null;
       selected.forEach((k) => { if (Number(k.split(":")[2].slice(0, 4)) < first) selected.delete(k); });      // nothing hidden stays picked
       refresh();
+    });
+    $("fx-grid").addEventListener("change", async (e) => {
+      const p = e.target.dataset.use, was = st.off;
+      st.off = e.target.checked ? was.filter((x) => x !== p) : [...was, p];
+      try { await api.put("/api/data/forex", { off: st.off }); }
+      catch (err) { st.off = was; draw(); toast(err.message, true); }
     });
     $("fx-quality").addEventListener("click", quality);
     $("fx-go").addEventListener("click", start);

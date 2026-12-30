@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pandas as pd
+
 
 def real_rules(preset: str, days: int | None, hours: float | None) -> tuple[bool, float | None]:
     """Length rules of a real-data build. Returns (is forex, hours); ValueError on bad input."""
@@ -37,6 +39,9 @@ def synthetic_spec(preset: str, *, symbols: int = 10, years: float = 10, seed: i
         raise ValueError("give hours or days, not both")
     if hours is not None and not fx:
         raise ValueError("hours applies to forex markets only")
+    first = pd.Timestamp(start)
+    if fx and days and days <= 5 and first.weekday() + days > 5:       # up to a week of forex stays inside one week
+        start = f"{first + pd.Timedelta(days=7 - first.weekday()):%Y-%m-%d}"
     intra = bool(days or fx)
     spec = MarketSpec(preset=preset, symbols=min(symbols, 7) if fx else symbols,
                       years=(days or 1) * ONE_SESSION_YEARS if intra else years, seed=seed,

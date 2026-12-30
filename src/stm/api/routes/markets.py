@@ -136,9 +136,22 @@ def _forex_job(s: AppState) -> dict | None:
 @router.get("/data/forex")
 @guard
 def forex_status(s: AppState = Depends(state)):
-    from stm.marketdata import histdata
+    from stm.marketdata import build as mdbuild, histdata
 
-    return clean({**histdata.status(s.store.market_data_dir), "job": _forex_job(s)})
+    return clean({**histdata.status(s.store.market_data_dir), "job": _forex_job(s), "off": mdbuild.fx_off()})
+
+
+class ForexOffIn(BaseModel):
+    off: list[str]
+
+
+@router.put("/data/forex")
+@guard
+def forex_off(body: ForexOffIn):
+    """The imported pairs that Market leaves out."""
+    from stm.marketdata import build as mdbuild
+
+    return {"off": mdbuild.save_fx_off(body.off)}
 
 
 @router.post("/data/forex")

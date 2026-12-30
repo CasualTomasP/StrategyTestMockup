@@ -72,15 +72,39 @@ def datasets() -> dict:
     return _merged(str(f), f.stat().st_mtime_ns if f.is_file() else 0)
 
 
+def _choices() -> dict:
+    """The user's choices in stocks.json: `symbols` (stock list) and `fx_off` (forex pairs Market leaves out)."""
+    try:
+        got = json.loads(stocks_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def _save_choice(**kw) -> None:
+    f = stocks_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({**_choices(), **kw}), encoding="utf-8")
+
+
+def fx_off() -> list[str]:
+    return [p for p in _choices().get("fx_off") or [] if p in fxdata.PAIRS]
+
+
+def save_fx_off(pairs: list[str]) -> list[str]:
+    if set(pairs) - set(fxdata.PAIRS):
+        raise ValueError(f"unknown pair; use one of {', '.join(fxdata.PAIRS)}")
+    _save_choice(fx_off=sorted(set(pairs)))
+    return fx_off()
+
+
 def save_stocks(symbols: list[str]) -> list[str]:
     """Persist the user's stock list (benchmark excluded) in the workspace."""
     bench = datasets()["presets"][STOCKS_PRESET].get("benchmark")
     out = list(dict.fromkeys(s for s in symbols if s != bench))
     if not out:
         raise ValueError("the stock list cannot be empty")
-    f = stocks_file()
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"symbols": out}), encoding="utf-8")
+    _save_choice(symbols=out)
     return out
 
 
@@ -98,13 +122,14 @@ def _fx_date(t: str) -> str:
 
 
 def fx_pairs(root: Path) -> list[dict]:
-    """The imported forex pairs with their first and last session."""
-    out = []
+    """The imported forex pairs with their first and last session; `on` = Market uses it."""
+    out, off = [], fx_off()
     for s in fxdata.PAIRS:
         meta = store.read_meta(root, histdata.SOURCE, s)
         v = meta.get("timeframes", {}).get("1Min")
         if v:
-            out.append({"symbol": s, "first": _fx_date(v["first"]), "last": _fx_date(v["last"]), "spread": bool(meta.get("spread_months"))})
+            out.append({"symbol": s, "first": _fx_date(v["first"]), "last": _fx_date(v["last"]), "spread": bool(meta.get("spread_months")),
+                        "on": s not in off})
     return out
 
 
@@ -382,6 +407,20 @@ def _forex_quotes(root: Path, sess, names: list[str], days: pd.DatetimeIndex) ->
     return out
 
 
+def _in_one_week(days: pd.DatetimeIndex, day: str | None, n: int) -> pd.DatetimeIndex:
+    """The `n` (2-5) sessions up to `day` without crossing a weekend: moved later inside its week when they do not
+    fit before it, or to the end of the week before when the data stops too early."""
+    end = pd.Timestamp(day).normalize() if day else days[-1]
+    monday = end - pd.Timedelta(days=end.weekday())
+    week = days[(days >= monday) & (days < monday + pd.Timedelta(days=5))]
+    if not len(week):
+        return week
+    if len(week) < n and days[-1] < monday + pd.Timedelta(days=4):          # this week is not finished
+        week = days[(days >= monday - pd.Timedelta(days=7)) & (days < monday)]
+        return week[-n:]
+    return week[:max(n, int((week <= end).sum()))][-n:]
+
+
 def build_real(store_, preset_name: str, timeframe: str = "1Day", day: str | None = None, days: int | None = None,
                hours: float | None = None, years: float | None = None, check=lambda: None, pairs: list[str] | None = None) -> Market:
     """The build of the CLI, the app and MCP: `days` / `hours` make 1Min sessions, else `timeframe` history of `years`.
@@ -461,7 +500,11 @@ def build_market(store_, preset_name: str, timeframe: str = "1Day", day: str | N
         if forex:                        # a day one pair lacks is dropped, not filled as halted
             for d in raw.values():
                 days = days.intersection(d.index.normalize())
-        if forex and day is not None:
+        if short and 1 < n_sess <= 5:
+            days = _in_one_week(days, day, n_sess)
+            if not len(days):
+                raise DataMissing("No bars in this week. Pick another")
+        elif forex and day is not None:
             days = days[days <= pd.Timestamp(day).normalize()]
             if not len(days) or days[-1] != pd.Timestamp(day).normalize():
                 raise DataMissing("No bars on this day. Pick another")
