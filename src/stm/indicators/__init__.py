@@ -65,6 +65,7 @@ class IndicatorInfo:
 
 C, HL, HLC, HLCV, CV = ("close",), ("high", "low"), ("high", "low", "close"), \
     ("high", "low", "close", "volume"), ("close", "volume")
+OHLC = ("open", "high", "low", "close")
 
 _ENTRIES = [
     # trend
@@ -162,6 +163,70 @@ _ENTRIES = [
                   warmup=lambda n, **_: n, description="Rolling return correlation"),
     IndicatorInfo("regression_momentum", statistical.regression_momentum, "statistical", C,
                   warmup=lambda n, **_: n - 1, description="Annualised exp. regression slope x R^2"),
+]
+
+def _e(name, func, category, inputs, description, warmup=lambda **_: 0, outputs=("value",)):
+    return IndicatorInfo(name, func, category, inputs, outputs, warmup, description)
+
+
+def _first(n, **_):               # warm-up of one window of n bars
+    return n - 1
+
+
+_ENTRIES += [
+    _e("dema", trend.dema, "trend", ("x",), "Double EMA", lambda n, **_: 2 * n - 2),
+    _e("tema", trend.tema, "trend", ("x",), "Triple EMA", lambda n, **_: 3 * n - 3),
+    _e("lsma", trend.lsma, "trend", ("x",), "Least squares MA", _first),
+    _e("alma", trend.alma, "trend", ("x",), "Arnaud Legoux MA", _first),
+    _e("mcginley", trend.mcginley, "trend", ("x",), "McGinley dynamic", _first),
+    _e("vwma", volume.vwma, "volume", CV, "Volume-weighted MA", _first),
+    _e("alligator", trend.alligator, "trend", HL, "Williams Alligator",
+       lambda jaw, jaw_shift, teeth, teeth_shift, lips, lips_shift, **_:
+       max(jaw - 1 + jaw_shift, teeth - 1 + teeth_shift, lips - 1 + lips_shift), ("jaw", "teeth", "lips")),
+    _e("vortex", trend.vortex, "trend", HLC, "Vortex", lambda n, **_: n, ("plus", "minus")),
+    _e("trix", trend.trix, "trend", C, "TRIX", lambda n, **_: 3 * n - 2),
+    _e("mass_index", trend.mass_index, "trend", HL, "Mass index", lambda n, **_: 15 + n),
+    _e("dpo", trend.dpo, "trend", C, "Detrended price", lambda n, **_: n + n // 2),
+    _e("awesome", momentum.awesome, "momentum", HL, "Awesome oscillator", lambda slow, **_: slow - 1),
+    _e("accelerator", momentum.accelerator, "momentum", HL, "Accelerator oscillator",
+       lambda slow, signal, **_: slow + signal - 2),
+    _e("cmo", momentum.cmo, "momentum", ("x",), "Chande momentum", lambda n, **_: n),
+    _e("ultimate", momentum.ultimate, "momentum", HLC, "Ultimate oscillator",
+       lambda fast, mid, slow, **_: max(fast, mid, slow)),
+    _e("ppo", momentum.ppo, "momentum", ("x",), "Price oscillator %",
+       lambda slow, signal, **_: slow + signal - 2, ("ppo", "signal", "hist")),
+    _e("coppock", momentum.coppock, "momentum", C, "Coppock curve", lambda long, short, n, **_: max(long, short) + n - 1),
+    _e("kst", momentum.kst, "momentum", C, "Know sure thing",
+       lambda r1, r2, r3, r4, s1, s2, s3, s4, signal, **_: max(r1 + s1, r2 + s2, r3 + s3, r4 + s4) + signal - 2,
+       ("kst", "signal")),
+    _e("fisher", momentum.fisher, "momentum", HL, "Fisher transform", lambda n, **_: n, ("fisher", "trigger")),
+    _e("rvgi", momentum.rvgi, "momentum", OHLC, "Relative vigor index", lambda n, **_: n + 5, ("rvgi", "signal")),
+    _e("smi", momentum.smi, "momentum", HLC, "Stochastic momentum", lambda k, d, e, **_: k + 2 * d - 3 + e - 1,
+       ("smi", "signal")),
+    _e("bop", momentum.bop, "momentum", OHLC, "Balance of power"),
+    _e("elder_ray", momentum.elder_ray, "momentum", HLC, "Bull / bear power", _first, ("bull", "bear")),
+    _e("envelope", volatility.envelope, "volatility", ("x",), "Envelope", _first, ("mid", "upper", "lower")),
+    _e("chande_kroll", volatility.chande_kroll, "volatility", HLC, "Chande Kroll stop", lambda p, q, **_: p + q - 2,
+       ("long_stop", "short_stop")),
+    _e("volatility_stop", volatility.volatility_stop, "volatility", HLC, "Volatility stop", _first,
+       ("line", "direction")),
+    _e("stdev", volatility.stdev, "volatility", ("x",), "Standard deviation", _first),
+    _e("choppiness", volatility.choppiness, "volatility", HLC, "Choppiness index", _first),
+    _e("rel_volatility", volatility.rel_volatility, "volatility", C, "Relative volatility", lambda n, **_: n + 12),
+    _e("chaikin_volatility", volatility.chaikin_volatility, "volatility", HL, "Chaikin volatility",
+       lambda n, r, **_: n - 1 + r),
+    _e("ulcer", volatility.ulcer, "volatility", C, "Ulcer index", lambda n, **_: 2 * n - 2),
+    _e("volume", volume.volume_sma, "volume", ("volume",), "Volume with its SMA", outputs=("volume", "average")),
+    _e("chaikin_osc", volume.chaikin_osc, "volume", HLCV, "Chaikin oscillator", lambda slow, **_: slow - 1),
+    _e("pvt", volume.pvt, "volume", CV, "Price volume trend"),
+    _e("force_index", volume.force_index, "volume", CV, "Force index", lambda n, **_: n),
+    _e("eom", volume.eom, "volume", ("high", "low", "volume"), "Ease of movement", lambda n, **_: n),
+    _e("klinger", volume.klinger, "volume", HLCV, "Klinger oscillator", lambda slow, signal, **_: slow + signal - 1,
+       ("kvo", "signal")),
+    _e("pvo", volume.pvo, "volume", ("volume",), "Volume oscillator %", lambda slow, signal, **_: slow + signal - 2,
+       ("ppo", "signal", "hist")),
+    _e("nvi", volume.nvi, "volume", CV, "Negative volume index", outputs=("line", "average")),
+    _e("pvi", volume.pvi, "volume", CV, "Positive volume index", outputs=("line", "average")),
 ]
 
 CATALOGUE: dict[str, IndicatorInfo] = {e.name: e for e in _ENTRIES}

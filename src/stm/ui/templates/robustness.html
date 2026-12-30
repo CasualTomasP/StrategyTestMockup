@@ -1,16 +1,17 @@
 {% extends "shell.html" %}
 {% block title %}Robustness{% endblock %}
+{% block status %}<span class="num" id="prog-msg" aria-live="polite"></span>{% endblock %}
 {% block body %}
 <div class="bench">
   <header class="topbar">
     <h1>Robustness</h1>
     <span class="grow1"></span>
-    <div class="progress-box" id="prog" style="width:240px" hidden><div class="progress" role="progressbar" aria-label="Robustness progress"><div></div></div><span id="prog-msg" aria-live="polite"></span></div>
     <button class="btn2" type="button" id="batch-btn" aria-pressed="false">Batch results</button>
     <button class="btn2" type="button" id="vault">Final verdict on vault</button>
     <button class="btn2" type="button" id="cancel" hidden>Cancel</button>
     <button class="btn" type="button" id="run" style="min-width:110px">Run tests</button>
   </header>
+  <div class="progress" id="prog" role="progressbar" aria-label="Robustness progress" hidden><div></div></div>
   <div class="work">
 <aside class="side">
   <div><label class="lbl" for="rs">Strategy</label><select id="rs" class="fld"></select></div>
@@ -31,7 +32,7 @@
   <div id="tests" style="display:flex;flex-direction:column;gap:12px"></div>
   <div class="divider"></div>
   <div class="section-title" data-tip="Locked markets, never used for tuning. Open them once, at the very end.">Holdout vault</div>
-  <div class="sub" id="vault-info">–</div>
+  <div class="sub"><span id="vault-info">–</span> <button type="button" class="linkbtn" id="vault-edit" hidden>Edit</button></div>
   <div class="sub" id="attempts"></div>
 </aside>
 <main class="main">
@@ -41,7 +42,7 @@
   <section class="card"><div class="between"><div class="section-title" data-tip="One line per test, with what it measured.">Scorecard</div><span class="sub" id="rb-meta"></span></div>
     <div class="scroll-x"><table><thead><tr><th>Test</th><th>Result</th><th>Status</th></tr></thead><tbody id="score"></tbody></table></div></section>
   <section class="card" id="adv-card" hidden><div class="section-title">Adversarial search · worst realistic markets</div>
-    <div class="scroll-x"><table><thead><tr><th>Market</th><th>CAGR</th><th>Max DD</th><th></th></tr></thead><tbody id="adv"></tbody></table></div></section>
+    <div class="scroll-x"><table><thead><tr><th>Market</th><th id="adv-ret">CAGR</th><th>Max DD</th><th></th></tr></thead><tbody id="adv"></tbody></table></div></section>
   <section class="card" id="vault-card" hidden><div class="section-title">Holdout vault</div><div id="vault-result"></div></section>
   <div id="batch-view" hidden style="display:flex;flex-direction:column;gap:14px">
     <div id="bt-pick"><label class="lbl" for="bt-sel">Batch</label><select id="bt-sel" class="fld" style="width:240px"></select></div>

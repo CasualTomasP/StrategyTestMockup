@@ -11,7 +11,7 @@ import numpy as np
 from stm.analytics.metrics import SHORT_DAYS, block_drawdowns
 from stm.robustness.common import FAIL, NA, PASS, WATCH, TestResult, data_trials, first_error, not_run, trials
 from stm.robustness.context import SuiteInput
-from stm.robustness.multiverse import market_runs
+from stm.robustness.multiverse import market_runs, sample_rule
 
 _N = NormalDist()
 EULER = 0.5772156649
@@ -57,9 +57,10 @@ def trade_mc(si: SuiteInput, *, paths: int = 5000, seed: int = 0) -> TestResult:
     hist, edges = np.histogram(dd, bins=20)
     line = (f"Max DD within {lim:g} % on {within} of {len(dd)} markets · 95th pct {p95:.1f} %"
             + (f" · this market {single:.1f} %" if single is not None else ""))
-    return TestResult("montecarlo", name, status, line,
-                      {"p50": p50, "p95": p95, "p99": p99, "limit": lim, "within": within, "markets": len(dd),
-                       "single_p95": single, "hist": hist.tolist(), "edges": edges.tolist()}, time.perf_counter() - t0)
+    return sample_rule(market_runs(si), TestResult(
+        "montecarlo", name, status, line,
+        {"p50": p50, "p95": p95, "p99": p99, "limit": lim, "within": within, "markets": len(dd),
+         "single_p95": single, "hist": hist.tolist(), "edges": edges.tolist()}, time.perf_counter() - t0))
 
 
 def _moments(r: np.ndarray):

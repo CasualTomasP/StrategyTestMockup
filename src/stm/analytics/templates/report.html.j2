@@ -62,7 +62,7 @@ details summary{cursor:pointer;color:var(--accent);margin-top:6px}
 </div>
 
 <div class="strip">
-  {% if rm.shown.calmar %}<span>Calmar <b class="num">{{ rm.calmar|num }}</b></span>{% endif %}
+  {% if rm.shown.calmar and not short %}<span>Calmar <b class="num">{{ rm.calmar|num }}</b></span>{% endif %}
   {% if rm.shown.ulcer %}<span>Ulcer <b class="num">{{ rm.ulcer|num(1) }}</b></span>{% endif %}
   {% if rm.shown.cvar95 %}<span>CVaR 95 % <b class="num">{{ rm.cvar95_pct|pct }}</b></span>{% endif %}
   {% if rm.shown.longest_dd %}<span>Longest DD <b class="num">{{ rm.longest_dd_bars|num }} bars</b>{% if rm.longest_dd_recovery_bars is not none %} (recovery {{ rm.longest_dd_recovery_bars }}){% elif not rm.longest_dd_recovered %} (not recovered){% endif %}</span>{% endif %}
@@ -122,8 +122,8 @@ details summary{cursor:pointer;color:var(--accent);margin-top:6px}
 
 <div class="grid2">
   <section class="card"><h2>Detailed statistics</h2><table>
-    <tr><td>CAGR</td><td class="n">{% if short %}–{% else %}{{ d.cagr_pct|upct }}{% endif %}</td><td>Volatility (annual)</td><td class="n">{{ d.volatility_pct|upct }}</td></tr>
-    <tr><td>Calmar</td><td class="n">{{ d.calmar|num }}</td><td>Exposure (avg gross)</td><td class="n">{{ d.exposure_pct|upct }}</td></tr>
+    <tr><td>CAGR</td><td class="n">{% if short %}–{% else %}{{ d.cagr_pct|upct }}{% endif %}</td><td>Volatility (annual)</td><td class="n">{% if short %}–{% else %}{{ d.volatility_pct|upct }}{% endif %}</td></tr>
+    <tr><td>Calmar</td><td class="n">{% if short %}–{% else %}{{ d.calmar|num }}{% endif %}</td><td>Exposure (avg gross)</td><td class="n">{{ d.exposure_pct|upct }}</td></tr>
     <tr><td>Time in market</td><td class="n">{{ d.time_in_market_pct|upct }}</td><td>Trades per year</td><td class="n">{{ d.trades_per_year|num(1) }}</td></tr>
     <tr><td>Payoff (avg win / avg loss)</td><td class="n">{{ d.payoff|num }}</td><td>Expectancy</td><td class="n">{{ d.expectancy|money }} · {{ d.expectancy_r|r }}</td></tr>
     <tr><td>Median R</td><td class="n">{{ d.median_r|r }}</td><td>Best / worst R</td><td class="n">{{ d.best_r|r }} / {{ d.worst_r|r }}</td></tr>

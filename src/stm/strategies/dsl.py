@@ -456,7 +456,10 @@ class _Evaluator:
                                                                    "smooth_k", "d", "rsi_n", "stoch_n", "long",
                                                                    "short", "atr_n", "left", "right", "rank_n",
                                                                    "streak_n", "conversion", "base", "span_b_len",
-                                                                   "displacement", "max_lag"):
+                                                                   "displacement", "max_lag",
+                                                                   "jaw", "jaw_shift", "teeth", "teeth_shift", "lips",
+                                                                   "lips_shift", "mid", "p", "q", "r", "e", "r1", "r2",
+                                                                   "r3", "r4", "s1", "s2", "s3", "s4"):
                 kw[k] = int(v)
         self._record(f, kw)
         if f == "sma" and list(kw) == ["n"]:

@@ -11,7 +11,7 @@ import pandas as pd
 from stm.analytics.metrics import daily_returns
 from stm.robustness.common import FAIL, PASS, WATCH, TestResult, first_error, not_run
 from stm.robustness.context import SuiteInput
-from stm.robustness.multiverse import market_runs
+from stm.robustness.multiverse import market_runs, sample_rule
 
 MIN_DAYS = 252
 CONFIDENCE = 0.95
@@ -76,6 +76,7 @@ def benchmark_test(si: SuiteInput) -> TestResult:
     line = (f"Beats index on {k} of {n} markets · "
             + (f"this market {single:+.1f} pts/y · " if single is not None else "")
             + f"typical {med:+.1f} %/y at the same exposure · confidence {conf * 100:.0f} %")
-    return TestResult("benchmark", name, status, line,
-                      {"excess_annual_pct": med, "confidence": conf, "beats": k, "markets": n, "single_annual_pct": single,
-                       "index": index}, time.perf_counter() - t0)
+    return sample_rule(res, TestResult(
+        "benchmark", name, status, line,
+        {"excess_annual_pct": med, "confidence": conf, "beats": k, "markets": n, "single_annual_pct": single,
+         "index": index}, time.perf_counter() - t0))

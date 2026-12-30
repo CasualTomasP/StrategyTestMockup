@@ -119,19 +119,20 @@
     nav.remember("strategy", id);
     $("name").textContent = id;
     $("saveas").hidden = false;
-    $("history").hidden = S.cur.readonly;
+    $("save").hidden = S.cur.readonly;
     $("saveas").textContent = S.cur.readonly ? "Save as mine" : "Save as";
     const files = S.cur.readonly ? ["strategy.py"] : S.cur.files.concat(["presets"]);
     $("tabs").innerHTML = files.map((f) => `<button type="button" class="editor-tab mono" data-file="${f}">${f}</button>`).join("");
     $("tabs").querySelectorAll(".editor-tab").forEach((b) => b.addEventListener("click", () => openFile(b.dataset.file)));
     renderMeta();
-    renderFreeze();
+    $("freeze").value = ""; renderFreeze();               // a preset of the last strategy is not kept
     renderList();
     await openFile(files[0]);
   }
 
   function renderMeta() {
     const c = S.cur;
+    $("save").disabled = S.file === "presets" || !!S.viewing;       // nothing editable is open
     $("saved").textContent = c.readonly ? `v${c.version} · library (read-only)` : `v${c.version}${S.dirty ? " · unsaved" : ""}`;
   }
 
@@ -202,7 +203,7 @@
         S.savedText = f.content;
         S.dirty = ed.get() !== f.content;
       }
-      renderMeta();
+      renderMeta(); renderFreeze();
       if (!quiet) toast(`Saved ${S.cur.id}/${S.file} · v${r.version}`);
       S.list = await api.get("/api/strategies"); renderList();
     } catch (e) { toast(e.message, true); }
@@ -243,11 +244,11 @@
     $("console").scrollTop = $("console").scrollHeight;
   }
 
-  async function check(kind, button) {
+  async function check(kind) {
     if (!S.cur) return;
     if (S.dirty) await save(true);
     consoleLines([["ok", kind === "probe" ? "Running lookahead probe ..." : "Validating ..."]]);
-    await busy(button, async () => {
+    await busy(null, async () => {
       const rep = await runJob(`/api/strategies/${encodeURIComponent(S.cur.id)}/${kind}`, {});
       consoleLines(rep.lines.length ? rep.lines : [["ok", "no findings"]], kind === "probe" && !!S.lastValidate);
       if (kind === "validate") S.lastValidate = rep;
@@ -270,6 +271,7 @@
     ed.set(f.content, file.endsWith(".yaml") ? "yaml" : "python", true);
     $("viewing").firstElementChild.textContent = `Viewing v${version}`;
     $("viewing").hidden = false;
+    renderMeta();
   }
 
   async function showHistory() {
@@ -333,9 +335,10 @@
 
   /* ---------- export (milestone 12) ---------- */
   function renderFreeze() {
-    const c = S.cur;
+    const c = S.cur, keep = $("freeze").value;
     $("freeze").innerHTML = `<option value="">${fmt.esc(c.id)}@${fmt.esc(c.version)} · current params</option>` +
       (c.presets || []).map((p) => `<option value="${fmt.esc(p)}">${fmt.esc(c.id)}@${fmt.esc(p)}</option>`).join("");
+    $("freeze").value = (c.presets || []).includes(keep) ? keep : "";
   }
 
   async function exportStrategy() {
@@ -349,13 +352,15 @@
 
   function strategyMenu(ids, row, mine) {
     const openRow = (id) => open(id).then(() => true, (e) => { toast(e.message, true); return false; });
-    if (!mine) return [{ label: "Open", run: () => openRow(row.dataset.id) },
-      { label: "Delete strategy", danger: true, disabled: true, hint: "Library strategies are read-only" }];
+    const then = (id, fn) => async () => { if (await openRow(id)) fn().catch(() => {}); };     // these work on the open one
+    const checks = (id) => [{ label: "Validate", run: then(id, () => check("validate")) }, { label: "Lookahead probe", run: then(id, () => check("probe")) }];
+    if (!mine) return [{ label: "Open", run: () => openRow(row.dataset.id) }, ...checks(row.dataset.id)];
     const del = { label: ids.length > 1 ? `Delete ${ids.length} strategies` : "Delete strategy", danger: true,
                   run: () => deleteSelected().catch((e) => toast(e.message, true)) };
     if (ids.length > 1) return [del];
     return [{ label: "Open", run: () => openRow(ids[0]) },
-      { label: "Export", run: async () => { if (await openRow(ids[0])) exportStrategy().catch(() => {}); } },   // the export options belong to the open one
+      ...checks(ids[0]), { label: "History", run: then(ids[0], () => showHistory().catch((e) => toast(e.message, true))) },
+      { label: "Export strategy", run: then(ids[0], exportStrategy) },
       del];
   }
 
@@ -377,13 +382,11 @@
       const sum = e.target.closest("summary");
       if (sum) nav.remember("family." + sum.parentElement.dataset.family, !sum.parentElement.open);    // state before the toggle
     });
-    $("history").addEventListener("click", () => showHistory().catch((e) => toast(e.message, true)));
     $("back-current").addEventListener("click", () => openFile(S.file).catch((e) => toast(e.message, true)));
     $("search").addEventListener("input", renderList);
     $("new").addEventListener("click", () => newStrategy().catch((e) => toast(e.message, true)));
+    $("save").addEventListener("click", () => (S.dirty ? save(false) : toast(`Already saved · v${S.cur.version}`)));
     $("saveas").addEventListener("click", () => saveAs().catch((e) => toast(e.message, true)));
-    $("validate").addEventListener("click", () => check("validate", $("validate")));
-    $("probe").addEventListener("click", () => check("probe", $("probe")));
     $("export").addEventListener("click", () => exportStrategy().catch(() => {}));
     window.addEventListener("beforeunload", (e) => { if (S.dirty) { save(true); e.preventDefault(); } });
     try { await loadList(); } catch (e) { toast(e.message, true); }

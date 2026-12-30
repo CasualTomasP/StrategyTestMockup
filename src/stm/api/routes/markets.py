@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+import json
 import threading
 
 import pandas as pd
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from stm.api.deps import clean, guard, job_ref, state
@@ -417,6 +418,10 @@ def market(market_id: str, s: AppState = Depends(state)):
 _CHART_CACHE: dict[tuple, object] = {}
 
 
+def _has_index(meta: dict, symbol: str) -> bool:
+    return symbol != "INDEX" and "INDEX" in (meta.get("symbols") or [])
+
+
 def _chart_series(s: AppState, market_id: str, symbol: str):
     """ChartSeries of one symbol, cached while its files are unchanged (zooming re-reads nothing)."""
     from stm.analytics import chartdata
@@ -424,31 +429,79 @@ def _chart_series(s: AppState, market_id: str, symbol: str):
 
     meta = _open_meta(s, market_id)                       # relabels markets saved with older rules (once)
     folder = s.store.market_dir(market_id)
-    stamp = tuple((folder / f).stat().st_mtime_ns if (folder / f).is_file() else 0
-                  for f in (f"bars_{symbol}.parquet", f"regimes_{symbol}.parquet"))
+    index = _has_index(meta, symbol)
+    files = [f"bars_{symbol}.parquet", f"regimes_{symbol}.parquet"] + (["bars_INDEX.parquet"] if index else [])
+    stamp = tuple((folder / f).stat().st_mtime_ns if (folder / f).is_file() else 0 for f in files)
     key = (str(folder), symbol, stamp)
     hit = _CHART_CACHE.get(key)
     if hit is None:
         bars = storage.load_bars(s.store, market_id, symbol)
         reg = storage.load_regimes(s.store, market_id, symbol)
-        hit = chartdata.ChartSeries(bars, reg, meta.get("timeframe") or "1Day", 0 if meta.get("asset") == "forex" else 570)
+        idx = None
+        if index:
+            other = storage.load_bars(s.store, market_id, "INDEX").set_index("timestamp")["close"]
+            idx = other.reindex(bars["timestamp"]).to_numpy(float)
+        hit = chartdata.ChartSeries(bars, reg, meta.get("timeframe") or "1Day", 0 if meta.get("asset") == "forex" else 570,
+                                    index_close=idx, bars_per_year=float(meta.get("bars_per_year", 252)))
         hit.summary = labels.summary(bars["timestamp"], hit.lab)
+        hit.digits = _digits(meta, symbol)
         if len(_CHART_CACHE) >= 6:
             _CHART_CACHE.pop(next(iter(_CHART_CACHE)))
         _CHART_CACHE[key] = hit
     return hit
 
 
+def _digits(meta: dict, symbol: str) -> int:
+    from stm.generator import storage
+    from stm.workspace.runs import price_digits
+
+    return price_digits(symbol, storage.market_asset(meta)[0] == "forex")
+
+
 @router.get("/markets/{market_id}/chart")
 @guard
 def chart(market_id: str, symbol: str = "SYM01", start: int | None = None, end: int | None = None,
-                max: int = 160, points: int | None = None, s: AppState = Depends(state)):
+                max: int = 160, points: int | None = None, choice: str | None = None, s: AppState = Depends(state)):
     """Candles of bars [start, end) (default: all) at the finest calendar candle size that fits `max` candles
-    (native bars when zoomed in), with the true-regime strip and fast / slow MA of that window,
-    plus the symbol's regime summary."""
+    (native bars when zoomed in), with the true-regime strip and the chosen indicators of that window,
+    plus the symbol's regime summary. `choice` ({on, items} as JSON) replaces the stored choice for this answer:
+    the UI sends it when saving failed."""
+    from stm.analytics import chartcat
+
     cs = _chart_series(s, market_id, symbol)
-    win = cs.window(start, end, points or max)
-    return clean({"symbol": symbol, **win, "summary": cs.summary})
+    if choice:
+        given = json.loads(choice)
+        choice = {"on": bool(given["on"]), "items": chartcat.normalize(given["items"])}
+    else:
+        choice = chartcat.load(s.store)
+    win = cs.window(start, end, points or max, choice["items"] if choice["on"] else [])
+    return clean({"symbol": symbol, **win, "digits": cs.digits, "summary": cs.summary})
+
+
+class IndicatorsIn(BaseModel):
+    on: bool = True
+    items: list[dict] = Field(default_factory=list)
+
+
+@router.get("/chart/indicators")
+@guard
+def chart_indicators(market_id: str | None = None, symbol: str = "SYM01", s: AppState = Depends(state)):
+    """The user's choice and the popup catalog; with a market, `available` says what its data can feed."""
+    from stm.analytics import chartcat
+
+    have = _chart_series(s, market_id, symbol).has() if market_id else None
+    return {**chartcat.load(s.store), "groups": list(chartcat.GROUPS), "catalog": chartcat.catalog(have)}
+
+
+@router.put("/chart/indicators")
+@guard
+def save_chart_indicators(body: IndicatorsIn, s: AppState = Depends(state)):
+    from stm.analytics import chartcat
+
+    try:
+        return chartcat.save(s.store, body.on, body.items)
+    except chartcat.ChoiceError as exc:
+        raise HTTPException(400, {"message": str(exc), "item": exc.item, "field": exc.field}) from None
 
 
 @router.post("/markets/{market_id}/export")

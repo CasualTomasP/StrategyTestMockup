@@ -10,7 +10,7 @@ from pathlib import Path
 from stm.workspace.fileio import locked, write_atomic
 
 # version of the robustness formulas and limits; a verdict from another one is shown as outdated
-FORMULAS = "4"
+FORMULAS = "6"
 
 COLUMNS: tuple[str, ...] = (
     "run_id",

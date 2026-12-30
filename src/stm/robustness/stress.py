@@ -6,9 +6,11 @@ import time
 
 import numpy as np
 
+from stm.analytics.metrics import SHORT_DAYS
 from stm.robustness.common import FAIL, NA, PASS, WATCH, TestResult, first_error, not_run
 from stm.robustness.context import SuiteInput
 from stm.robustness.montecarlo import MC_MIN_TRADES, market_drawdowns, single_dd95
+from stm.robustness.multiverse import market_runs, sample_rule
 
 
 def cost_sensitivity(si: SuiteInput, *, bps=(0, 5, 10, 15, 20, 30)) -> TestResult:
@@ -68,14 +70,16 @@ def scenario_matrix(si: SuiteInput, *, presets=None, seeds: int = 2) -> TestResu
     for p in presets:
         rr = [r for r in res if r.ok and r.tag[0] == p]
         if rr:
-            rows.append({"preset": p, "cagr_pct": float(np.mean([r.metrics["cagr_pct"] or 0 for r in rr])),
+            short = min(r.metrics.get("days") or SHORT_DAYS for r in rr) < SHORT_DAYS   # no yearly figure
+            what = "return_pct" if short else "cagr_pct"
+            rows.append({"preset": p, "cagr_pct": float(np.mean([r.metrics[what] or 0 for r in rr])), "short": short,
                          "max_dd_pct": float(np.mean([r.metrics["max_dd_pct"] for r in rr]))})
     if not rows:
         return not_run("scenarios", "Scenario matrix", first_error(res))
     worst = min(rows, key=lambda r: r["cagr_pct"])
     status = PASS if worst["cagr_pct"] > -5 else WATCH if worst["cagr_pct"] > -15 else FAIL
-    line = f"Worst scenario {worst['preset']}: CAGR {worst['cagr_pct']:+.1f} %, max DD {worst['max_dd_pct']:.1f} %"
-    return TestResult("scenarios", "Scenario matrix", status, line, {"rows": rows}, time.perf_counter() - t0)
+    line = f"Worst scenario {worst['preset']}: {'return' if worst['short'] else 'CAGR'} {worst['cagr_pct']:+.1f} %, max DD {worst['max_dd_pct']:.1f} %"
+    return TestResult("scenarios", "Scenario matrix", status, line + si.note, {"rows": rows}, time.perf_counter() - t0)
 
 
 def noise_injection(si: SuiteInput, *, noise: float = 0.15, runs: int = 3) -> TestResult:
@@ -121,9 +125,11 @@ def risk_sweep(si: SuiteInput, *, paths: int = 2000) -> TestResult:
         if not r.ok:
             rows.append({"profile": name, "tested": p is tested, "error": r.error})
             continue
-        rows.append({"profile": name, "tested": p is tested, "cagr_pct": r.metrics.get("cagr_pct"),
+        short = (r.metrics.get("days") or SHORT_DAYS) < SHORT_DAYS    # no yearly figure: plain return, no Calmar
+        rows.append({"profile": name, "tested": p is tested, "short": short,
+                     "cagr_pct": r.metrics.get("return_pct" if short else "cagr_pct"),
                      "max_dd_pct": r.metrics["max_dd_pct"], "mc95_dd_pct": single_dd95(r, paths, rng),
-                     "calmar": r.metrics.get("calmar"), "trades": r.metrics["trades"]})
+                     "calmar": None if short else r.metrics.get("calmar"), "trades": r.metrics["trades"]})
     if not any(r.ok for r in res):
         return not_run("risk_sweep", "Risk sweep", first_error(res), {"rows": rows})
     lim = si.mc_dd_limit
@@ -147,5 +153,6 @@ def risk_sweep(si: SuiteInput, *, paths: int = 2000) -> TestResult:
         line = f"Tested profile {mine['profile']}: 95th-pct DD {own:.1f} % {where}, over {lim:g} %"
         if others:
             line += f" · {max(others, key=lambda x: x['cagr_pct'])['profile']} stays within it on this market"
-    return TestResult("risk_sweep", "Risk sweep", status, line,
-                      {"rows": rows, "best": best and best["profile"], "tested_dd95": own}, time.perf_counter() - t0)
+    return sample_rule(market_runs(si), TestResult(
+        "risk_sweep", "Risk sweep", status, line,
+        {"rows": rows, "best": best and best["profile"], "tested_dd95": own}, time.perf_counter() - t0))

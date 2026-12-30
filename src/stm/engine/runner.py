@@ -236,7 +236,7 @@ class Engine:
         self.price_costs = 0.0               # spread + slippage paid inside the fill prices, account currency
         self._invested = 0.0                 # most money in positions seen during the current bar
         self._moc_used = False
-        self._limit_fills: dict = {}         # (shadow, symbol) -> price of limit entries filled inside the current (sub-)bar
+        self._bar_fills: dict = {}         # (shadow, symbol) -> (price, stop entry) of entries filled inside the current (sub-)bar
         tf = self.cfg.trade_from
         self._trade_from = max(0, tf - lo) if isinstance(tf, int) else 0 if not tf else int(np.searchsorted(
             self.dates, np.datetime64(tf, "ns"), "left"))
@@ -371,8 +371,14 @@ class Engine:
         market_at_open = not at_close and order.limit is None and order.trigger is None
         q = self._quote(order.symbol, t, order.side) if market_at_open else None
         h = self._half(order.symbol, t) if q is None else None
-        px = self.costs.price(raw * (1.0 + order.side * h) if h is not None else raw if q is None else q, order.side,
-                              liquidity=float(d.liq[t]), spread=q is None and h is None, quoted=q is not None)
+        base = raw * (1.0 + order.side * h) if h is not None else raw if q is None else q
+        how = dict(liquidity=float(d.liq[t]), spread=q is None and h is None, quoted=q is not None)
+        # a limit order fills at its limit or better: no slippage; a stop-limit slips, but never past the limit
+        limit_only = order.limit is not None and order.trigger is None
+        px = self.costs.price(base, order.side, slip=not limit_only, **how)
+        if order.limit is not None and order.trigger is not None:
+            worst = order.limit * (1.0 + order.side * h) if h is not None else order.limit
+            px = (min if order.side > 0 else max)(px, self.costs.price(worst, order.side, slip=False, **how))
         fee = self._fee(order.symbol, qty, px)       # shadow trades too: their exit pays
         if book is self.pf:
             self._add_price_cost(order.symbol, raw, px, order.side, qty)
@@ -390,7 +396,7 @@ class Engine:
     def _process_orders(self, t: int, on_close: bool = False) -> None:
         keep = []
         if not on_close:
-            self._limit_fills = {}
+            self._bar_fills = {}
         # closes first so reversals free exposure before new entries
         for order in sorted(self.pending, key=lambda o: o.kind != "close"):
             if self._stale(order):
@@ -430,8 +436,8 @@ class Engine:
                     keep.append(order)
                     continue
             self._fill_entry(order, raw, t, at_close=on_close)
-            if order.limit is not None and order.trigger is None and raw != d.o[t]:
-                self._limit_fills[order.shadow, order.symbol] = raw
+            if not on_close and raw != d.o[t]:
+                self._bar_fills[order.shadow, order.symbol] = raw, order.trigger is not None
         self.pending = keep
 
     def _fill_moc(self, t: int) -> bool:
@@ -480,11 +486,13 @@ class Engine:
         """Open, high, low of the current (sub-)bar as far as the position surely saw them."""
         d, pos = self.data[sym], book.positions[sym]
         o, h, lo = d.o[t], d.h[t], d.l[t]
-        filled = self._limit_fills.get((book is self.shadow, sym))
+        filled = self._bar_fills.get((book is self.shadow, sym))
         if filled is None or pos.adds:
             return o, h, lo
-        # bought on the way down: the bar's high may be older than the fill, only its close is surely later
-        return (filled, max(filled, d.c[t]), lo) if pos.direction > 0 else (filled, h, min(filled, d.c[t]))
+        px, stop_entry = filled
+        # the extreme the price came from may be older than the fill, only the close is surely later
+        fell = (pos.direction > 0) != stop_entry         # a buy limit and a sell stop fill on the way down
+        return (px, max(px, d.c[t]), lo) if fell else (px, h, min(px, d.c[t]))
 
     def _update_excursions(self, t: int) -> None:
         for book in (self.pf, self.shadow):
@@ -493,19 +501,36 @@ class Engine:
                     pos.update_excursion(*self._seen_bar(book, sym, t)[1:])
 
     def _check_exits(self, t: int) -> None:
+        """Protective exits and the margin call inside the bar. Stops between the open and the margin level fill first;
+        a stop beyond it, or a target the bar did not open past, comes too late."""
+        while (level := self._margin_level(t)) and self._exit_pass(self.pf, t, level):
+            pass                              # every stop filled moves the level of the rest
+        if level:
+            self._margin_call(t, level)
         for book in (self.pf, self.shadow):
-            for sym in list(book.positions):
-                pos = book.positions[sym]
-                d = self.data[sym]
-                if d.halted[t]:
-                    continue                  # stops can't fill during a halt; they gap at the reopen
-                tl = trail_level(pos.direction, pos.trail, pos.high_water, pos.low_water)
-                hit = protective_exit(pos.direction, pos.stop, tl, pos.target, *self._seen_bar(book, sym, t),
-                                      self.costs.gap_fills)
-                if hit is not None:
-                    self._close_position(book, sym, hit.price, t, hit.reason, slip=hit.slip)
-                    if book is self.pf:
-                        self._cancel_adds(t, sym)
+            self._exit_pass(book, t)
+
+    def _exit_pass(self, book: Portfolio, t: int, level: dict | None = None) -> bool:
+        """Stops and targets of one book on this bar, cut off at the margin `level` prices; True if one filled."""
+        filled = False
+        for sym in list(book.positions):
+            pos = book.positions[sym]
+            if self.data[sym].halted[t]:
+                continue                      # stops can't fill during a halt; they gap at the reopen
+            o, h, lo = self._seen_bar(book, sym, t)
+            target = pos.target
+            if level:
+                h, lo = (h, level[sym]) if pos.direction > 0 else (level[sym], lo)
+                if target is not None and (o - target) * pos.direction < 0:
+                    target = None
+            tl = trail_level(pos.direction, pos.trail, pos.high_water, pos.low_water)
+            hit = protective_exit(pos.direction, pos.stop, tl, target, o, h, lo, self.costs.gap_fills)
+            if hit is not None:
+                filled = True
+                self._close_position(book, sym, hit.price, t, hit.reason, slip=hit.slip)
+                if book is self.pf:
+                    self._cancel_adds(t, sym)
+        return filled
 
     def _cancel_adds(self, t: int, sym: str) -> None:
         """A waiting Add must not open a fresh position once the one it scales into is gone."""
@@ -702,9 +727,10 @@ class Engine:
         if stop is None:
             a = d.atr(self.profile.get("default_stop", "atr_n"))[max(t - 1, 0) if self._ib_now else t]
             stop = entry + self.profile.get("default_stop", "atr_mult") * a if math.isfinite(a) else None
-        rps = abs(stop - entry) if stop is not None else 0.0
+        uv = self._uv(sym, float(entry))          # the risk is in the quote currency
+        rps = abs(stop - entry) * uv if stop is not None else 0.0
         eq = self.pf.equity(self._prices(t))
-        qty = (eq * self.profile.get("risk_per_trade", "pct") / 100.0 / rps) if rps > 0 else eq * 0.1 / entry
+        qty = (eq * self.profile.get("risk_per_trade", "pct") / 100.0 / rps) if rps > 0 else eq * 0.1 / (entry * uv)
         qty = self.risk._round(qty)
         if qty <= 0:
             return
@@ -739,12 +765,41 @@ class Engine:
             self.pf.cash -= cost
             self.pf.financing_paid += cost
 
-    def _margin_check(self, t: int, prices) -> None:
-        """Close everything when equity falls below half the margin used (exit reason margin_call); equity floors at 0."""
+    def _margin_left(self, prices) -> float:
+        """Equity above half the margin used; a margin call at 0 or below."""
+        return self.pf.equity(prices) - 0.5 * self.margin_rate * self.pf.gross(prices)
+
+    def _margin_level(self, t: int) -> dict | None:
+        """Prices of the margin call inside the bar, or None: every position at its worst price at once (longs low,
+        shorts high), filled where equity is half the margin, or at the open when the bar opens past that."""
         if not self.margin_rate or not self.pf.positions:
-            return
-        if self.pf.equity(prices) >= 0.5 * self.margin_rate * self.pf.gross(prices):
-            return
+            return None
+        start, worst = {}, {}
+        for sym, p in self.pf.positions.items():
+            start[sym], h, lo = self._seen_bar(self.pf, sym, t)
+            worst[sym] = lo if p.direction > 0 else h
+        if self._margin_left(worst) > 0:
+            return None
+        at = lambda x: {s: start[s] + x * (worst[s] - start[s]) for s in start}
+        a, b = 0.0, 0.0 if self._margin_left(start) <= 0 else 1.0
+        for _ in range(50):              # bisection: pairs without USD make equity non-linear in the price
+            mid = (a + b) / 2.0
+            a, b = (mid, b) if self._margin_left(at(mid)) > 0 else (a, mid)
+        return at(b)
+
+    def _margin_gap(self, t: int) -> None:
+        """A bar opening past the level: the margin call comes before any order fills at that open."""
+        self._bar_fills = {}
+        self._invested = max(self._invested, self._money_in())
+        self._margin_check(t, {s: self.data[s].o[t] for s in self.pf.positions})
+
+    def _margin_check(self, t: int, prices) -> None:
+        """The same test on one set of prices: the open, and the close after the night's financing."""
+        if self.margin_rate and self.pf.positions and self._margin_left(prices) <= 0:
+            self._margin_call(t, prices)
+
+    def _margin_call(self, t: int, prices) -> None:
+        """Close everything (exit reason margin_call); equity floors at 0."""
         for sym in list(self.pf.positions):
             self._close_position(self.pf, sym, prices[sym], t, "margin_call")
         self.pending = [o for o in self.pending if o.shadow]
@@ -795,8 +850,10 @@ class Engine:
         self._seen, self._ib_now = None, False
         time = self.ts[t]
         self.risk.on_bar_open(time)
+        self._invested = 0.0
+        self._margin_gap(t)
         self._process_orders(t)
-        self._invested = self._money_in()
+        self._invested = max(self._invested, self._money_in())
         self._check_exits(t)
         self._update_excursions(t)
         prices = self._prices(t)
@@ -935,6 +992,7 @@ class Engine:
             for s in syms:
                 d = self.data[s]
                 d.o[t], d.h[t], d.l[t], d.c[t], d.v[t] = steps.o[s][k], steps.h[s][k], steps.l[s][k], steps.c[s][k], full_v[s]
+            self._margin_gap(t)
             self._process_orders(t)
             self._invested = max(self._invested, self._money_in())
             self._check_exits(t)
@@ -1042,7 +1100,7 @@ class Engine:
     def _result(self) -> RunResult:
         eq = pd.DataFrame(self.equity_rows,
                           columns=["timestamp", "equity", "cash", "gross", "net", "heat", "open_positions", "invested"])
-        peak = eq["equity"].cummax()
+        peak = eq["equity"].cummax().clip(lower=self.cfg.capital)      # a loss on the first bar is drawdown too
         eq["drawdown"] = eq["equity"] / peak - 1.0
         trade_cols = ["symbol", "side", "entry_time", "exit_time", "entry_price", "exit_price", "qty", "pnl",
                       "fees", "r", "mae_r", "mfe_r", "exit_reason", "tag", "bars_held", "true_regime",
@@ -1069,6 +1127,10 @@ class Engine:
         if self.instrument == "fx" and any(c.used_volume for c in self.ctx.values()) \
                 and any(np.isnan(d.v).any() for d in self.data.values()):
             notes.append("This strategy uses volume. Forex volume is only known where ticks were downloaded.")
+        if self.instrument == "fx" and any(
+                x.entry_time.date() != x.exit_time.date() and not self.profile.fx[f"swap_{x.side}_pts"].get(x.symbol, 0.0)
+                for x in self.pf.trades):
+            notes.append("Overnight costs are not included: forex positions were held overnight with swap 0.")
         self._warm()
         parts = getattr(self.strategy, "children", None) or [self.strategy]
         trades = frame(self.pf.trades)

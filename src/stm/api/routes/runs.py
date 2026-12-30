@@ -78,9 +78,14 @@ class RunIdsIn(BaseModel):
 @router.post("/runs/delete")
 @guard
 def delete_runs(body: RunIdsIn, s: AppState = Depends(state)):
+    from stm.robustness import suite
     from stm.workspace import delete as dl
 
-    out = dl.delete_runs(s.store, body.ids)
+    tests = [i for i in body.ids if i.startswith("rb-")]
+    out = dl.delete_runs(s.store, [i for i in body.ids if i not in tests])
+    if tests:
+        for key, items in suite.delete_saved(s.store, tests).items():
+            out[key] += items
     n = len(out["deleted"])
     if n:
         s.store.log_activity(f"You deleted {n} run{'' if n == 1 else 's'}", source="user")

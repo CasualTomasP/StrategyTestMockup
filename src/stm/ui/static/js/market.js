@@ -124,6 +124,7 @@
     $("shock-box").hidden = real || fx || week;
     $("strip-lbl").parentElement.parentElement.hidden = fx;
     $("regimes-card").hidden = fx;
+    drawInfo();
     if (fx && parseInt($("syms").value, 10) > 7) $("syms").value = 7;
     realInfo();
     drawDays();
@@ -245,7 +246,7 @@
       else if (v.have + 0.02 < stop().y) why = "Download more data first.";
     }
     $("gen").disabled = !!why;
-    $("gen").title = why;
+    if ($("gen-progress").hidden) $("gen-msg").textContent = badSeed ? "" : why;     // the button is hidden then
     $("gen").textContent = real ? "Build market" : "Generate market";
   }
 
@@ -295,29 +296,31 @@
                  "1Hour": "Hourly", "1Day": "Daily",
                  "1Week": "Weekly", "1Month": "Monthly", "1Quarter": "Quarterly", "1Year": "Yearly" };
   const minBars = () => (Z.win && Z.win.timeframe === "1Min" ? 5 : 20);   // 5m must fit on 1-minute bars
-  const Z = { sym: null, mid: null, win: null, geo: null, seq: 0, timer: null, drag: null, ma: nav.recall("market.ma", true) };
+  const Z = { sym: null, mid: null, win: null, geo: null, seq: 0, timer: null, drag: null, size: "",
+              y: 1, ydrag: null, mouse: null };       // y: price axis stretch; mouse: the last move over the chart
   const MAX_CANDLES = 260;
 
   async function loadWindow(start, end) {
     if (!current || !Z.sym) return null;
     const seq = ++Z.seq;
     const range = start === undefined ? "" : `&start=${start}&end=${end}`;
-    const ch = await api.get(`/api/markets/${encodeURIComponent(current.id)}/chart?symbol=${encodeURIComponent(Z.sym)}&max=${MAX_CANDLES}${range}`);
+    const unsaved = STM.indicators.unsaved();      // a choice the store refused to keep is still drawn
+    const choice = unsaved ? `&choice=${encodeURIComponent(unsaved)}` : "";
+    const ch = await api.get(`/api/markets/${encodeURIComponent(current.id)}/chart?symbol=${encodeURIComponent(Z.sym)}&max=${MAX_CANDLES}${range}${choice}`);
     if (seq !== Z.seq) return null;            // a newer zoom / pan already asked
     Z.win = ch;
     drawChart();
     return ch;
   }
 
-  const maName = (i, k) => (i ? `MA ${i[k]}${i.unit === "d" ? "d" : " bars"}` : "MA");
-
   function drawChart() {
     const w = Z.win;
     if (!w) return;
-    $("ma-fast").textContent = maName(w.ma_info, "fast");
-    $("ma-slow").textContent = maName(w.ma_info, "slow");
     hideHover();                               // the candle under the mouse changed
-    Z.geo = SVGCharts.candlesZoom($("chart"), w, { ma: Z.ma });
+    const box = $("chart");
+    box.closest(".card").classList.toggle("paned", w.indicators.some((i) => i.pane === "own"));   // before measuring
+    Z.geo = SVGCharts.candlesZoom(box, w, Z.y);
+    Z.size = `${box.clientWidth}x${box.clientHeight}`;
     const lbl = Z.sym === "INDEX" ? "Index regime" : `${Z.sym} regime`;   // the strip follows the selected symbol
     $("strip-lbl").textContent = lbl;
     SVGCharts.regimeStrip($("strip"), w.regimes || [], { label: `${lbl} strip` });
@@ -379,66 +382,111 @@
     setView(e - span, e, true);
   }
 
-  function fracOf(e) {
-    const r = $("chart").getBoundingClientRect();
-    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  /* the plot ends where the y-axis gutter starts: ratios of the plot width, not of #chart */
+  const plotWidth = () => { const ch = $("chart"); return ch.getBoundingClientRect().width * (ch.offsetWidth - SVGCharts.GUTTER) / ch.offsetWidth; };
+  const rawFrac = (e) => (e.clientX - $("chart").getBoundingClientRect().left) / plotWidth();     // > 1: over the gutter
+  const fracOf = (e) => Math.max(0, Math.min(1, rawFrac(e)));
+
+  function hideHover() {
+    $("chart-tip").hidden = true; $("chart-cross").hidden = true;
+    if (Z.geo) Z.geo.label(Z.geo.candles.length - 1);
   }
 
-  function hideHover() { $("chart-tip").hidden = true; $("chart-cross").hidden = true; }
-
-  function hover(e) {
+  /* crosshair on every move; the candle's details only while Ctrl is held */
+  function hover(e, ctrl) {
     const tip = $("chart-tip"), cross = $("chart-cross");
     const g = Z.geo;
-    if (!g || Z.drag) return hideHover();
+    if (!g || Z.drag || Z.ydrag || rawFrac(e) > 1) return hideHover();
     const bar = g.start + fracOf(e) * g.span;
-    const c = g.candles.find((d) => bar >= d.a && bar < d.b) || g.candles[g.candles.length - 1];
-    const ch = $("chart"), cardW = ch.closest(".card").offsetWidth; // layout px: the frame is CSS-scaled
-    const x = ch.offsetLeft + g.X((c.a + c.b) / 2) / 1000 * ch.offsetWidth;
-    cross.style.left = x + "px"; cross.style.top = ch.offsetTop + "px"; cross.style.height = ch.offsetHeight + "px";
+    let i = g.candles.findIndex((d) => bar >= d.a && bar < d.b);
+    if (i < 0) i = g.candles.length - 1;
+    const c = g.candles[i];
+    g.label(i);
+    const ch = $("chart"), card = ch.closest(".card"), main = card.closest("main");
+    const x = ch.offsetLeft + g.X((c.a + c.b) / 2);                 // layout px: the frame is CSS-scaled
+    cross.style.left = x + "px"; cross.style.top = ch.offsetTop + "px"; cross.style.height = (ch.offsetHeight - 20) + "px";
+    cross.hidden = false;
+    tip.hidden = !ctrl;
+    if (!ctrl) return;
     const sq = (k) => `<span class="sq" style="background:${SVGCharts.REGIME[k] || "#3f3f46"}"></span>`;
-    const f = (v) => (v === null || v === undefined ? "–" : Number(v).toFixed(2));
+    const f = (v) => (v === null || v === undefined ? "–" : Number(v).toFixed(Z.win.digits));
     const chg = c.o ? (c.c / c.o - 1) * 100 : 0;
     const bars = c.b - c.a > 1 ? ` <span class="muted">(${c.b - c.a} bars)</span>` : "";
-    const ma = Z.ma ? ` · ${maName(Z.win.ma_info, "fast")} ${f(c.ma_fast)} · ${maName(Z.win.ma_info, "slow")} ${f(c.ma_slow)}` : "";
-    tip.innerHTML = `<b>${fmt.esc(c.t)}</b>${bars}<br>`
-      + `O ${f(c.o)} · H ${f(c.h)} · L ${f(c.l)} · C ${f(c.c)} <span class="${chg >= 0 ? "pos" : "neg"}">${chg >= 0 ? "+" : ""}${chg.toFixed(1)} %</span><br>`
-      + `${c.g ? sq(c.g) + " " + c.g[0].toUpperCase() + c.g.slice(1) : ""}${ma}`;
-    tip.hidden = false; cross.hidden = false;
+    const rows = g.inds.map((ind) => {
+      const first = ind.lines.find((l) => l.color !== null);
+      const vals = g.values(ind, i).map(({ line, text }) => `${line.name ? fmt.esc(line.name) + " " : ""}${text}`).join(" · ");
+      return `<div><span style="color:${SVGCharts.colourOf(first && first.color)}">${fmt.esc(ind.label)}</span>&ensp;${ind.error ? `<span class="neg">${fmt.esc(ind.error)}</span>` : vals}</div>`;
+    }).join("");
+    tip.innerHTML = `<div><b>${fmt.esc(c.t)}</b>${bars}</div>`
+      + `<div>O ${f(c.o)} · H ${f(c.h)} · L ${f(c.l)} · C ${f(c.c)} <span class="${chg >= 0 ? "pos" : "neg"}">${chg >= 0 ? "+" : ""}${chg.toFixed(1)} %</span></div>`
+      + (c.g ? `<div>${sq(c.g)} ${c.g[0].toUpperCase() + c.g.slice(1)}</div>` : "") + rows;
+    /* at the top of what is visible; rows that do not fit continue in further columns */
+    const seen = main.scrollTop - (card.offsetTop - main.offsetTop);       // visible top of <main>, in card px
+    const top = Math.max(ch.offsetTop, seen) + 8;
+    const room = Math.min(ch.offsetTop + ch.offsetHeight, seen + main.clientHeight) - top - 8;
+    tip.style.left = "0px"; tip.style.top = top + "px";
+    for (let n = 1; n <= 8; n++) {                  // never wider than the card: narrower columns wrap their rows
+      tip.style.columnCount = n;
+      tip.style.setProperty("--col", Math.min(340, Math.floor((card.offsetWidth - 32 - 16 * n) / n)) + "px");
+      if (tip.offsetHeight <= room) break;
+    }
     const tw = tip.offsetWidth;
-    tip.style.left = Math.min(Math.max(8, x + 12), cardW - tw - 8) + "px";
-    tip.style.top = (ch.offsetTop + 8) + "px";
+    const left = x + 12 + tw <= card.offsetWidth - 8 ? x + 12 : x - 12 - tw;
+    tip.style.left = Math.max(8, left) + "px";
   }
 
   function wireChart() {
     const ch = $("chart");
     ch.addEventListener("wheel", (e) => {
-      if (!Z.win) return;
+      if (!Z.win || rawFrac(e) > 1) return;               // over the y axis the wheel scrolls the page
       e.preventDefault();
       zoomAt(fracOf(e), e.deltaY > 0 ? 1.25 : 0.8);
     }, { passive: false });
     ch.addEventListener("mousedown", (e) => {
       if (!Z.win || e.button !== 0) return;
+      if (e.target.closest(".yaxis")) {
+        e.preventDefault();
+        Z.ydrag = { at: e.clientY, y: Z.y, h: e.target.getBoundingClientRect().height };
+        return;
+      }
+      if (rawFrac(e) > 1) return;
       const [s, en] = current_view();
-      Z.drag = { x: e.clientX, start: s, end: en, w: ch.getBoundingClientRect().width };
+      Z.drag = { x: e.clientX, start: s, end: en, w: plotWidth() };
       ch.classList.add("dragging");
       hideHover();
     });
     window.addEventListener("mousemove", (e) => {
+      if (Z.ydrag) {                                       // up stretches, down squashes; the clamp keeps the numbers finite
+        Z.y = Math.max(0.01, Math.min(100, Z.ydrag.y * Math.exp(3 * (Z.ydrag.at - e.clientY) / Z.ydrag.h)));
+        cancelAnimationFrame(Z.frame);
+        Z.frame = requestAnimationFrame(drawChart);
+        return;
+      }
       if (!Z.drag) return;
       const d = Z.drag, span = d.end - d.start;
       const shift = -Math.round((e.clientX - d.x) / d.w * span);
       setView(d.start + shift, d.end + shift);
     });
-    window.addEventListener("mouseup", () => { if (Z.drag) { Z.drag = null; ch.classList.remove("dragging"); } });
-    ch.addEventListener("mousemove", hover);
-    ch.addEventListener("mouseleave", hideHover);
-    ch.addEventListener("dblclick", () => showRange(0));
+    window.addEventListener("mouseup", () => { Z.ydrag = null; if (Z.drag) { Z.drag = null; ch.classList.remove("dragging"); } });
+    ch.addEventListener("mousemove", (e) => { Z.mouse = e; hover(e, e.ctrlKey); });
+    ch.addEventListener("mouseleave", () => { Z.mouse = null; hideHover(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Control" && !e.repeat && Z.mouse) hover(Z.mouse, true); });
+    document.addEventListener("keyup", (e) => { if (e.key === "Control") $("chart-tip").hidden = true; });
+    window.addEventListener("blur", () => { $("chart-tip").hidden = true; });
+    ch.addEventListener("dblclick", (e) => {
+      if (!e.target.closest(".yaxis")) return showRange(0);
+      Z.y = 1; drawChart();
+    });
     document.querySelectorAll(".zbtn[data-days]").forEach((b) => b.addEventListener("click", () => showRange(Number(b.dataset.days))));
     document.querySelectorAll(".zbtn[data-hours]").forEach((b) => b.addEventListener("click", () => showHours(b.dataset.hours)));
     $("zoom-in").addEventListener("click", () => zoomAt(1, 0.5));
     $("zoom-out").addEventListener("click", () => zoomAt(1, 2));
-    $("show-ma").checked = Z.ma;
-    $("show-ma").addEventListener("change", (e) => { Z.ma = e.target.checked; nav.remember("market.ma", Z.ma); drawChart(); });
+    new ResizeObserver(() => { if (Z.geo && Z.size !== `${ch.clientWidth}x${ch.clientHeight}`) drawChart(); }).observe(ch);
+    $("info-btn").addEventListener("click", () => { nav.remember("market.info", !nav.recall("market.info", false)); drawInfo(); });
+    STM.indicators.init({
+      market: () => (current && Z.sym ? { id: current.id, symbol: Z.sym } : null),
+      redraw: () => { if (Z.win) { const [s, e] = current_view(); loadWindow(s, e).catch((x) => toast(x.message, true)); } },
+    });
   }
 
   async function showSymbol(sym) {
@@ -449,9 +497,23 @@
     Z.sym = sym;
     Z.mid = current.id;
     Z.target = null;
+    Z.y = 1;
     const ch = keep ? await loadWindow(keep[0], keep[1]) : await loadWindow();
     renderChecks(sym);
     if (ch) renderRegimes(ch.summary || {});
+    drawInfo();
+  }
+
+  /* Chart checks: the dot always shows the worst realism check; real data has no checks, so it stays green */
+  function drawInfo() {
+    const none = !current || ($("checks-card").hidden && $("regimes-card").hidden);
+    const count = (st) => (none ? [] : (current.realism || {})[Z.sym] || []).filter((c) => c.status === st).length;
+    const bad = ["Fail", "Watch"].filter(count), open = nav.recall("market.info", false), worst = bad[0] || "Pass";
+    $("info-dot").className = `st-dot ${worst}`; $("info-dot").setAttribute("aria-label", worst);
+    $("info-btn").classList.toggle("on", open); $("info-btn").setAttribute("aria-expanded", String(open));
+    $("info-ctl").hidden = none;
+    $("info-ctl").dataset.tip = `Show or hide the realism checks and regimes. The dot is the worst check${bad.length ? `: ${bad.map((st) => `${count(st)} ${st}`).join(", ")}.` : ", green when none is Watch or Fail."}`;
+    $("info").hidden = none || !open;
   }
 
   function renderChecks(sym) {
@@ -510,9 +572,13 @@
     err.hidden = true;
     bar.hidden = false;
     $("gen").textContent = "Building...";
+    $("gen-msg").textContent = "Starting...";
     await busy($("gen"), async () => {
       try {
-        const res = await runJob("/api/markets", body, (j) => { bar.firstElementChild.style.width = (j.progress * 100) + "%"; });
+        const res = await runJob("/api/markets", body, (j) => {
+          bar.firstElementChild.style.width = (j.progress * 100) + "%";
+          $("gen-msg").textContent = j.status === "queued" ? "Waiting for a free slot" : j.message || "Building...";
+        });
         toast("Market built.");
         if (!seedTyped) newSeed();
         await openMarket(res.market_id);
@@ -522,7 +588,7 @@
         toast(`Could not build: ${e.message}.`, true);
         throw e;
       }
-    }).catch(() => {}).finally(() => { bar.hidden = true; bar.firstElementChild.style.width = "0"; genState(); });
+    }).catch(() => {}).finally(() => { bar.hidden = true; $("gen-msg").textContent = ""; bar.firstElementChild.style.width = "0"; genState(); });
   }
 
   let seg_asset, seg_src;

@@ -45,6 +45,9 @@
   --tip-bg: #27272a;
   --tip-border: #3f3f46;
   --select-bg: rgba(96, 165, 250, .16);
+  /* indicator lines, in the order they are handed out */
+  --s1: #60a5fa; --s2: #f472b6; --s3: #fbbf24; --s4: #2dd4bf; --s5: #a78bfa;
+  --s6: #fb923c; --s7: #a3e635; --s8: #22d3ee; --s9: #fda4af; --s10: #d4d4d8;
   --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   --frame-w: 1280px;

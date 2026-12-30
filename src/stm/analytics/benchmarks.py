@@ -9,12 +9,21 @@ import pandas as pd
 
 def buy_and_hold_curve(market, symbols: list[str], capital: float, start_bar: int = 0,
                        end_bar: int | None = None) -> pd.Series:
-    """Equal-weight buy at the first open, held to the end (no costs, no risk layer)."""
+    """Equal-weight buy at the first open, held to the end (no costs, no risk layer). Forex: a position worth the
+    capital, its P&L converted to USD at the current rate, as the engine books it."""
+    forex = (getattr(market, "meta", None) or {}).get("asset") == "forex"
     curves = []
     for s in symbols:
         df = market.bars[s].iloc[start_bar:end_bar]
         o0 = float(df["open"].iloc[0])
-        curves.append(df["close"].to_numpy(float) / o0)
+        c = df["close"].to_numpy(float)
+        if not forex or s.endswith("USD"):                      # xxx/USD: P1 / P0
+            curves.append(c / o0)
+        elif s.startswith("USD"):                               # USD/xxx: (P1 - P0) / P1
+            curves.append(1.0 + (c - o0) / c)
+        else:                                                   # cross: USD per quote unit, now and at the start
+            u = df["usd"].to_numpy(float)
+            curves.append(1.0 + (c - o0) * u / (o0 * u[0]))
     ts = pd.DatetimeIndex(market.bars[symbols[0]]["timestamp"].iloc[start_bar:end_bar])
     return pd.Series(capital * np.mean(curves, axis=0), index=ts)
 

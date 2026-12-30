@@ -4,6 +4,8 @@ save db/robustness/<rb_id>/ (summary.json + report.html), write the verdict to t
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import time
 from datetime import datetime
 
@@ -11,7 +13,10 @@ from stm import __version__
 from stm.robustness import adversarial, benchmark, montecarlo, multiverse, overfit, stress, sweep, walkforward
 from stm.robustness.common import FAIL, NA, PASS, WATCH, TestResult, data_trials, not_run, record_trials
 from stm.robustness.context import SuiteInput
+from stm.workspace.fileio import read_text, write_atomic
 from stm.workspace.runlog import FORMULAS
+
+RB_ID_RE = re.compile(r"rb-([0-9]+)")          # part of a path
 
 TESTS = {
     # key: (label, function) — the first eleven are the Robustness screen's tests
@@ -34,7 +39,7 @@ TESTS = {
 }
 DEFAULT = ("multiverse", "null", "lookahead", "sweep", "pbo", "walkforward", "montecarlo", "costs", "benchmark",
            "stats", "risk_sweep")
-CRITICAL = ("null", "lookahead", "multiverse")      # one of these failing rejects on its own
+CRITICAL = ("null", "lookahead", "multiverse")      # one of these failing rejects on its own; "Robust" needs all to run
 
 
 def parse_tests(spec: str | None) -> list[str]:
@@ -57,6 +62,8 @@ def verdict(results: list[TestResult]) -> dict:
     watches = [r for r in results if r.status == WATCH]
     crit = [r for r in fails if r.key in CRITICAL]
     ran = len(results) - counts[NA]
+    done = {r.key for r in results if r.status != NA}
+    missing = [TESTS[k][0].lower() for k in CRITICAL if k not in done]
     if results and not ran:
         v, reason = "Inconclusive", "No test could run on this setup."
     elif crit:
@@ -73,6 +80,8 @@ def verdict(results: list[TestResult]) -> dict:
         if watches:
             bits.append("watch " + ", ".join(r.name.lower() for r in watches[:3]))
         reason = "Mostly holds up, but " + "; ".join(bits) + "."
+    elif missing:
+        v, reason = "Inconclusive", f"Robust also needs: {', '.join(missing)} (not run)."
     else:
         v = "Robust"
         reason = f"Passes {counts[PASS]} of {ran} tests" + (
@@ -199,9 +208,7 @@ def _backtests(key: str, r: TestResult, si: SuiteInput) -> int:
 def save(store, summary: dict, html: str | None = None) -> str:
     d = store.db_dir / "robustness"
     d.mkdir(parents=True, exist_ok=True)
-    n = 1 + max([int(p.name[3:]) for p in d.iterdir() if p.is_dir() and p.name.startswith("rb-") and p.name[3:].isdigit()]
-                or [0])
-    rb_id = f"rb-{n:04d}"
+    rb_id = f"rb-{_last_number(d) + 1:04d}"
     out = d / rb_id
     out.mkdir()
     summary["meta"]["id"] = rb_id
@@ -213,6 +220,49 @@ def save(store, summary: dict, html: str | None = None) -> str:
     return rb_id
 
 
+def _last_number(d) -> int:
+    """The highest number ever used: last_id.txt keeps it when the newest test is deleted."""
+    n = max([int(m.group(1)) for p in d.iterdir() if p.is_dir() and (m := RB_ID_RE.fullmatch(p.name))] or [0])
+    try:
+        return max(n, int(read_text(d / "last_id.txt")))
+    except (OSError, ValueError):
+        return n
+
+
+def delete_saved(store, ids: list[str]) -> dict:
+    """Delete saved tests. A run they were made for gets the verdict of its newest remaining test, or none.
+    The attempts stay counted: the backtests did happen."""
+    from stm.workspace import runlog
+
+    d = store.db_dir / "robustness"
+    deleted, failed, runs = [], [], set()
+    if d.is_dir():
+        write_atomic(d / "last_id.txt", str(_last_number(d)))
+    for rb in ids:
+        try:
+            if not RB_ID_RE.fullmatch(rb):
+                raise ValueError(f"invalid test id {rb!r}")
+            if (d / rb).is_dir():
+                try:
+                    runs.add(json.loads(read_text(d / rb / "summary.json"))["meta"].get("run_id"))
+                except (OSError, ValueError, KeyError):
+                    pass                                      # damaged: it can still be deleted
+                shutil.rmtree(d / rb)
+            deleted.append(rb)
+        except (OSError, ValueError) as exc:
+            failed.append({"id": rb, "reason": str(exc)})
+    left = {r["run_id"]: r["id"] for r in list_saved(store) if r["run_id"] in runs}      # the newest wins
+    for run_id in runs - {None, ""}:
+        if run_id in left:
+            _write_verdict(store, json.loads(read_text(d / left[run_id] / "summary.json")))
+        else:
+            try:
+                runlog.update_row(store.run_log_path, run_id, verdict="", verdict_version="")
+            except runlog.RunLogError:                        # the run is deleted already
+                pass
+    return {"deleted": deleted, "failed": failed}
+
+
 def _write_verdict(store, summary: dict) -> None:
     """Put the verdict on the tested run. Testing a setup that is no saved run marks no run."""
     from stm.workspace import runlog
@@ -221,12 +271,28 @@ def _write_verdict(store, summary: dict) -> None:
     if run_id:
         try:
             runlog.update_row(store.run_log_path, run_id, verdict=summary["verdict"]["verdict"],
-                              verdict_version=f"{summary['meta'].get('version', '')}#{FORMULAS}")
+                              verdict_version=f"{summary['meta'].get('version', '')}#{summary.get('format_version', 1)}")
         except runlog.RunLogError:      # the run was deleted meanwhile
             pass
 
 
+def _market_label(store, meta: dict, names: dict) -> str:
+    """As in the run log: the tested run's market, else "preset · seed", else the market id."""
+    dev = meta.get("dev_market") or {}
+    if meta.get("run_id") in names:
+        return names[meta["run_id"]]
+    if "market_id" in dev:
+        try:
+            dev = json.loads(read_text(store.market_dir(dev["market_id"]) / "meta.json")).get("spec") or dev
+        except (OSError, ValueError):
+            pass
+    return dev.get("market_id") or f"{dev.get('preset', '?')} · {dev.get('seed', '?')}"
+
+
 def list_saved(store) -> list[dict]:
+    from stm.workspace import runlog
+
+    names = {r["run_id"]: r["market"] for r in runlog.read_rows(store.run_log_path)}
     d = store.db_dir / "robustness"
     out = []
     if d.is_dir():
@@ -234,12 +300,16 @@ def list_saved(store) -> list[dict]:
             f = p / "summary.json"
             if f.is_file():
                 s = json.loads(f.read_text(encoding="utf-8"))
+                base = s.get("base") or {}             # the backtest of the setup itself
                 out.append({"id": p.name, "strategy": s["meta"]["strategy"], "verdict": s["verdict"]["verdict"],
                             "run_id": s["meta"].get("run_id"), "setup": s["meta"].get("setup", ""), "version": s["meta"].get("version", ""),
                             "created": s["meta"]["created"], "pass": s["verdict"]["pass"],
                             "watch": s["verdict"]["watch"], "fail": s["verdict"]["fail"],
-                            "outdated": s.get("format_version", 1) < int(FORMULAS)})
+                            "outdated": s.get("format_version", 1) < int(FORMULAS),
+                            "market": _market_label(store, s["meta"], names), "days": base.get("days", ""),
+                            "return_pct": base.get("return_pct"), "cagr": base.get("cagr_pct"),
+                            "max_dd": base.get("max_dd_pct"), "sharpe": base.get("sharpe"), "trades": base.get("trades", "")})
     return out
 
 
-__all__ = ["TESTS", "DEFAULT", "run_suite", "verdict", "save", "parse_tests"]
+__all__ = ["TESTS", "DEFAULT", "run_suite", "verdict", "save", "list_saved", "delete_saved", "parse_tests"]

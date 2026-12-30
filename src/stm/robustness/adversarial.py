@@ -20,6 +20,7 @@ from importlib import resources
 import numpy as np
 import yaml
 
+from stm.analytics.metrics import SHORT_DAYS
 from stm.generator.stylized import NA
 from stm.robustness.common import FAIL, PASS, WATCH, TestResult, not_run
 from stm.robustness.context import SuiteInput
@@ -90,6 +91,8 @@ def search(si: SuiteInput, *, base_preset: str = "realistic", iterations: int = 
     from stm.generator import scenarios
 
     t0 = time.perf_counter()
+    if si.is_forex():             # the realism filter needs an INDEX, which forex has not
+        return not_run("adversarial", "Adversarial search", "forex markets have no index to check realism with")
     base = scenarios.get(base_preset, si.store)
     rng = np.random.default_rng(seed)
     keys = list(KNOBS)
@@ -125,7 +128,8 @@ def search(si: SuiteInput, *, base_preset: str = "realistic", iterations: int = 
             if not _realistic(r):
                 rejected += 1
                 continue
-            val = r.metrics.get(metric)
+            # a yearly figure of a few days means nothing: plain return
+            val = r.metrics.get("return_pct" if (r.metrics.get("days") or SHORT_DAYS) < SHORT_DAYS else metric)
             if val is None or not math.isfinite(val):
                 val = r.metrics.get("cagr_pct", 0.0) / 10.0
             scored.append((val, zi, x, mseed, scen, r.metrics))
@@ -148,20 +152,25 @@ def search(si: SuiteInput, *, base_preset: str = "realistic", iterations: int = 
     for n, w in enumerate(worst, 1):
         name = f"adv_{sid}_{n}"
         scen = replace(w["scenario"], name=name)
+        m = w["metrics"]
+        if (m.get("days") or SHORT_DAYS) < SHORT_DAYS:    # no yearly figure: plain return, no Calmar
+            m = {**m, "cagr_pct": m.get("return_pct"), "calmar": None, "short": True}
         try:
             scenarios.save_custom(si.store, scen)
             mspec = MarketSpec(**{**spec, "preset": name, "seed": w["seed"]})
             mkt = generate(mspec, si.store)
             storage.save(si.store, mkt)
-            saved.append({"preset": name, "market_id": mkt.id, "seed": w["seed"], **{k: w["metrics"].get(k) for k in
-                          ("cagr_pct", "max_dd_pct", "calmar", "sharpe", "trades")}, "knobs": w["knobs"]})
+            saved.append({"preset": name, "market_id": mkt.id, "seed": w["seed"], **{k: m.get(k) for k in
+                          ("cagr_pct", "max_dd_pct", "calmar", "sharpe", "trades", "short")}, "knobs": w["knobs"]})
         except Exception as exc:  # keep the result even if saving fails
-            saved.append({"preset": name, "error": str(exc), **{k: w["metrics"].get(k) for k in ("cagr_pct", "max_dd_pct")}})
+            saved.append({"preset": name, "error": str(exc), **{k: m.get(k) for k in ("cagr_pct", "max_dd_pct", "short")}})
     wc = worst[0]["metrics"]
-    cagr, dd = wc.get("cagr_pct") or 0.0, wc.get("max_dd_pct") or 0.0
+    short = (wc.get("days") or SHORT_DAYS) < SHORT_DAYS
+    what, unit = ("return_pct", "return") if short else ("cagr_pct", "CAGR")
+    cagr, dd = wc.get(what) or 0.0, wc.get("max_dd_pct") or 0.0
     status = PASS if cagr > -10 and dd > -40 else WATCH if cagr > -20 and dd > -55 else FAIL
-    line = (f"Worst realistic market: CAGR {cagr:+.1f} %, max DD {dd:.1f} % "
+    line = (f"Worst realistic market: {unit} {cagr:+.1f} %, max DD {dd:.1f} % "
             f"({len(evaluated)} candidates, {rejected} unrealistic rejected)")
     det = {"worst": saved, "evaluated": len(evaluated), "rejected": rejected, "metric": metric,
-           "distribution": [e["metrics"].get("cagr_pct") for e in evaluated]}
+           "distribution": [e["metrics"].get(what) for e in evaluated], "metric_shown": what}
     return TestResult("adversarial", "Adversarial search", status, line, det, time.perf_counter() - t0)

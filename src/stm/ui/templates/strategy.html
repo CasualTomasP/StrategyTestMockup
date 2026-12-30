@@ -1,8 +1,17 @@
 {% extends "shell.html" %}
 {% block title %}Strategy bench{% endblock %}
 {% block body %}
+<div class="bench">
+  <header class="topbar">
+    <h1 id="name">–</h1><span class="num sub" id="saved"></span>
+    <span class="grow1"></span>
+    <button class="btn2" type="button" id="new">New strategy</button>
+    <button class="btn2" type="button" id="save" hidden>Save</button>
+    <button class="btn2" type="button" id="saveas" hidden>Save as</button>
+    <button class="btn" type="button" id="export">Export strategy</button>
+  </header>
+  <div class="work">
 <aside class="side">
-  <button class="btn2" type="button" id="new" style="height:36px">New strategy</button>
   <input aria-label="Search strategies" class="fld" id="search" placeholder="Search">
   <div class="section-title">Mine</div>
   <div class="list" id="mine"></div>
@@ -10,15 +19,6 @@
   <div class="list" id="library"></div>
 </aside>
 <main class="main" style="padding:16px 18px;gap:12px">
-  <div class="title-row">
-    <div class="row" style="align-items:baseline;gap:10px"><h1 class="screen" id="name">–</h1><span class="num sub" id="saved"></span></div>
-    <div class="row">
-      <button class="btn2" type="button" id="history" hidden>History</button>
-      <button class="btn2" type="button" id="saveas" hidden>Save as</button>
-      <button class="btn2" type="button" id="validate">Validate</button>
-      <button class="btn2" type="button" id="probe">Lookahead probe</button>
-    </div>
-  </div>
   <div class="editor-col" style="flex:1;min-height:0;display:flex;flex-direction:column">
     <div class="between"><div class="editor-tabs" id="tabs"></div>
       <div class="row" style="gap:4px" role="group" aria-label="Code size"><button class="zbtn" type="button" id="code-out" aria-label="Zoom out">&minus;</button><button class="zbtn" type="button" id="code-in" aria-label="Zoom in">+</button></div></div>
@@ -37,7 +37,8 @@
   <label for="inclrisk" class="chk"><input id="inclrisk" type="checkbox" role="switch" class="sw" checked>Include risk layer &amp; sizing</label>
   <label for="inclrep" class="chk"><input id="inclrep" type="checkbox" role="switch" class="sw" checked>Attach latest robustness report</label>
   <label for="incllog" class="chk"><input id="incllog" type="checkbox" role="switch" class="sw">Include run log</label>
-  <button class="btn2" type="button" id="export" style="height:36px">Export</button>
 </aside>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}<script src="/static/js/editor.js"></script><script src="/static/js/strategy.js"></script>{% endblock %}

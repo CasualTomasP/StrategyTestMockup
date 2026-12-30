@@ -226,7 +226,7 @@
         box = document.createElement("div");
         box.dataset.job = j.id;
         box.innerHTML = `<div class="between"><span style="font-weight:500">${fmt.esc(j.title)}</span>
-          <button type="button" class="btn2" style="height:24px" aria-label="Cancel ${fmt.esc(j.title)}">Cancel</button></div>
+          <button type="button" class="btn2" aria-label="Cancel ${fmt.esc(j.title)}">Cancel</button></div>
           <div class="sub"></div><div class="progress"><div></div></div>`;
         box.querySelector("button").addEventListener("click", async (e) => {
           e.target.disabled = true; e.target.textContent = "Cancelling…";
