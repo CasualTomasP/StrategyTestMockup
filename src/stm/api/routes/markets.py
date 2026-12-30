@@ -190,6 +190,7 @@ def forex_run(body: ForexIn, s: AppState = Depends(state)):
 
 class StocksIn(BaseModel):
     symbols: list[str]
+    random: list[str] | None = None        # the ones "Random ticker fill" drew; None = as saved
 
 
 class TickerIn(BaseModel):
@@ -229,7 +230,7 @@ def check_stock(body: TickerIn, s: AppState = Depends(state)):
 @guard
 def put_stocks(body: StocksIn, s: AppState = Depends(state)):
     from stm.marketdata import build as mdbuild
-    return {"symbols": mdbuild.save_stocks([_ticker(x) for x in body.symbols])}
+    return {"symbols": mdbuild.save_stocks([_ticker(x) for x in body.symbols], body.random)}
 
 
 @router.get("/data/fine")
@@ -301,6 +302,7 @@ def presets(s: AppState = Depends(state)):
         out.append({"name": name, "kind": "real", "description": c["description"], "builtin": True,
                     "scripted": False, "randomized": False, "shocks": False, "session": c["session"],
                     "symbols": [r["symbol"] for r in c["symbols"]], "coverage": c,
+                    "fill": mdbuild.stock_fill() if name == mdbuild.STOCKS_PRESET else None,
                     "class": p["class"], "benchmark": p.get("benchmark"), "group": p["group"],
                     "pairs": mdbuild.fx_pairs(s.store.market_data_dir) if p["class"] == "forex" else None})
     return out
@@ -440,13 +442,12 @@ def _chart_series(s: AppState, market_id: str, symbol: str):
 @router.get("/markets/{market_id}/chart")
 @guard
 def chart(market_id: str, symbol: str = "SYM01", start: int | None = None, end: int | None = None,
-                max: int = 160, points: int | None = None, size: str | None = None, s: AppState = Depends(state)):
+                max: int = 160, points: int | None = None, s: AppState = Depends(state)):
     """Candles of bars [start, end) (default: all) at the finest calendar candle size that fits `max` candles
     (native bars when zoomed in), with the true-regime strip and fast / slow MA of that window,
-    plus the symbol's regime summary. `size` (e.g. 5Min) asks for that candle size; it steps up to the next
-    one that fits when the window is too long for it."""
+    plus the symbol's regime summary."""
     cs = _chart_series(s, market_id, symbol)
-    win = cs.window(start, end, points or max, size)
+    win = cs.window(start, end, points or max)
     return clean({"symbol": symbol, **win, "summary": cs.summary})
 
 

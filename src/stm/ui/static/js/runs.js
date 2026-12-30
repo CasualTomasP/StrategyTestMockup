@@ -84,7 +84,7 @@
       b.textContent = b.textContent.replace(/ [▲▼]$/, "") + (on ? (sort.dir > 0 ? " ▲" : " ▼") : "");
     });
     $("rows").innerHTML = shown.map((r) => `<tr data-id="${fmt.esc(r.run_id)}" tabindex="-1" aria-selected="false" title="${fmt.esc(r.notes || "")}">
-      <td><input type="checkbox" aria-label="Select ${fmt.esc(r.run_id)}" data-sel="${fmt.esc(r.run_id)}"></td>
+      <td><input type="checkbox" class="sw" aria-label="Select ${fmt.esc(r.run_id)}" data-sel="${fmt.esc(r.run_id)}"></td>
       <td class="num" style="color:var(--muted)">${fmt.esc(r.run_id)}${r.notes ? `<span class="tag-mute">note</span>` : ""}</td>
       <td style="font-weight:500${gone(r) ? ";color:var(--muted)" : ""}" title="${gone(r) ? "This strategy has been deleted." : ""}">${fmt.esc(r.strategy)}</td>
       <td>${tagged(r.market)}${r.used_ticks === "true" ? ` <span class="muted" style="font-size:11px" title="Replayed trade by trade on days with tick data">tick</span>` : ""}</td>

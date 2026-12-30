@@ -101,7 +101,7 @@
       const id = "p_" + fmt.esc(p.name);
       const wrap = document.createElement("div");
       if (p.type === "bool") {
-        wrap.innerHTML = `<label class="chk" for="${id}"><input id="${id}" data-param="${fmt.esc(p.name)}" type="checkbox"${v ? " checked" : ""}>${fmt.esc(p.label || p.name)}</label>`;
+        wrap.innerHTML = `<label class="chk" for="${id}"><input id="${id}" data-param="${fmt.esc(p.name)}" type="checkbox" role="switch" class="sw"${v ? " checked" : ""}>${fmt.esc(p.label || p.name)}</label>`;
       } else if (p.type === "choice") {
         wrap.innerHTML = `<label class="lbl" for="${id}">${fmt.esc(p.label || p.name)}</label><select id="${id}" data-param="${fmt.esc(p.name)}" class="fld">` +
           p.options.map((o) => `<option${String(o) === String(v) ? " selected" : ""}>${fmt.esc(o)}</option>`).join("") + `</select>`;
@@ -621,7 +621,6 @@
     $("pin").addEventListener("click", pin);
     $("save-preset").addEventListener("click", () => savePreset().catch((e) => toast(e.message, true)));
     if (nav.param("restore")) restore(nav.param("restore")).catch((e) => toast(e.message, true));
-    else if (nav.param("run") === "1") run(true);
     else showLatest().catch(() => {});
   });
 

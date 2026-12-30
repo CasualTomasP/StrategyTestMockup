@@ -118,7 +118,6 @@
     S.cur = await api.get(`/api/strategies/${encodeURIComponent(id)}`);
     nav.remember("strategy", id);
     $("name").textContent = id;
-    $("to-backtest").href = `/backtest?strategy=${encodeURIComponent(id)}`;
     $("saveas").hidden = false;
     $("history").hidden = S.cur.readonly;
     $("saveas").textContent = S.cur.readonly ? "Save as mine" : "Save as";

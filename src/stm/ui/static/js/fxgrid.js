@@ -92,7 +92,7 @@
       html += fact("Bars", n(c.rows)) + fact("Duplicates removed", n(c.duplicates)) + fact("Gaps outside weekends", n(c.gaps))
         + fact("Over 5 % off ECB", n(c.over5)) + fact("Outside session", n(c.outside))
         + fact("Median gap to ECB", c.median_ecb === null ? "–" : `${(c.median_ecb * 100).toFixed(2)} %`)
-        + fact(tf === "M1" ? "Spread by hour, estimated" : "Spread by hour", c.spread ? `${c.typical} pips` : "not measured");
+        + fact("Spread by hour", c.spread ? `${c.typical} pips` : "not measured");
       if (c.spread) {
         const max = Math.max(...c.spread) || 1;
         html += `<div class="fx-strip" role="img" aria-label="Typical spread by hour, ${Math.min(...c.spread)} to ${Math.max(...c.spread)} pips">${c.spread.map((v, h) =>
@@ -214,7 +214,7 @@
     STM.dialog({
       title: "Forex data quality", wide: true, okOnly: true,
       body: `<div style="max-height:60vh;overflow:auto"><table><thead><tr>${["Status", "Pair", "Period", "Data", "Bars", "Duplicates removed",
-        "Gaps outside weekends", "Over 5 % off ECB", "Outside session", "Median gap to ECB", "Spread, estimated"].map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`,
+        "Gaps outside weekends", "Over 5 % off ECB", "Outside session", "Median gap to ECB", "Spread"].map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`,
     });
     const close = document.querySelector("dialog.dlg [data-cancel]");
     if (close) close.textContent = "Close";

@@ -18,6 +18,8 @@
       <div class="seg-line"><label class="lbl" for="st-min">Minutes</label><select id="st-min" class="fld"><option value="3">3 years</option><option value="5">5 years</option><option value="10">10 years</option></select></div>
       <input id="stock-new" class="fld" placeholder="Add tickers" aria-label="Add tickers" autocomplete="off" spellcheck="false" style="text-transform:uppercase">
       <div class="sub" id="stock-err" role="alert" style="color:var(--negative)" hidden></div>
+      <label class="chk" id="fill-line" for="fill"><input id="fill" type="checkbox" role="switch" class="sw">Random ticker fill</label>
+      <div class="pill" id="fill-box" hidden><input id="fill-n" class="rng" type="range" step="1"><label class="fl" for="fill-n">Stocks</label><span class="num" id="fill-val"></span></div>
       <div id="stocks-list" class="tk-grid" role="list" aria-label="Tickers"></div>
       <div id="data-info" class="status-card" aria-live="polite"></div>
     </div>
@@ -55,6 +57,15 @@
       <button class="btn2" type="button" id="fx-cancel" hidden>Cancel</button>
     </div>
     </section>
+    <section class="setcol" id="mk-data" aria-labelledby="h-mk" style="flex:0 0 290px">
+    <h2 id="h-mk">Saved markets</h2>
+    <div id="saved" class="list" role="listbox" aria-multiselectable="true" aria-label="Saved markets" tabindex="-1"><div class="empty">Loading...</div></div>
+    <div class="side-foot">
+      <span class="grow1"></span>
+      <button class="btn2 neg-text" type="button" id="mk-del" disabled>Delete</button>
+      <button class="btn2" type="button" id="mk-open" disabled>Open in Market</button>
+    </div>
+    </section>
   </main>
   <main class="work" id="pane-mcp" hidden>
     <section class="setcol" aria-labelledby="h-mcp">
@@ -77,4 +88,4 @@
   </main>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/fxgrid.js"></script><script src="/static/js/stockdata.js"></script><script src="/static/js/setup.js"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/fxgrid.js"></script><script src="/static/js/stockdata.js"></script><script src="/static/js/savedmarkets.js"></script><script src="/static/js/setup.js"></script>{% endblock %}

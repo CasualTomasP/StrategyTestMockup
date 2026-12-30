@@ -73,7 +73,7 @@ def datasets() -> dict:
 
 
 def _choices() -> dict:
-    """The user's choices in stocks.json: `symbols` (stock list) and `fx_off` (forex pairs Market leaves out)."""
+    """The user's choices in stocks.json: `symbols` (stock list), `random` (those of them drawn at random) and `fx_off` (forex pairs Market leaves out)."""
     try:
         got = json.loads(stocks_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -98,13 +98,21 @@ def save_fx_off(pairs: list[str]) -> list[str]:
     return fx_off()
 
 
-def save_stocks(symbols: list[str]) -> list[str]:
-    """Persist the user's stock list (benchmark excluded) in the workspace."""
+def stock_fill() -> dict:
+    """Random ticker fill: the drawn tickers of the stock list, and every stock still listed to draw from."""
+    ds = datasets()
+    mine, drawn = ds["presets"][STOCKS_PRESET]["symbols"], _choices().get("random") or []
+    return {"picked": [s for s in drawn if s in mine],
+            "pool": [s for s, v in ds["symbols"].items() if "calib" in v and not v["calib"]["end"]]}
+
+
+def save_stocks(symbols: list[str], random: list[str] | None = None) -> list[str]:
+    """Persist the user's stock list (benchmark excluded) in the workspace; `random`: the ones drawn at random."""
     bench = datasets()["presets"][STOCKS_PRESET].get("benchmark")
     out = list(dict.fromkeys(s for s in symbols if s != bench))
     if not out:
         raise ValueError("the stock list cannot be empty")
-    _save_choice(symbols=out)
+    _save_choice(symbols=out, **({} if random is None else {"random": [s for s in random if s in out]}))
     return out
 
 

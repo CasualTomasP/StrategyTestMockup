@@ -33,13 +33,13 @@
   <details class="sec" id="sec-exec">
     <summary><span>Execution</span></summary>
     <div>
-  <label class="chk" hidden for="intrabar" title="Decide on the forming bar, sub-bar by sub-bar (as a live bot does)"><input id="intrabar" type="checkbox">Intrabar decisions (forming bar)</label>
+  <label class="chk" hidden for="intrabar" title="Decide on the forming bar, sub-bar by sub-bar (as a live bot does)"><input id="intrabar" type="checkbox" role="switch" class="sw">Intrabar decisions (forming bar)</label>
   <div class="sub" id="tick-reason" aria-live="polite" hidden></div>
   <div id="dmode-box" hidden><label class="lbl" for="dmode">Decision mode</label><select id="dmode" class="fld"><option value="per_second">per_second</option><option value="fast">fast</option></select>
     <div class="sub">fast = every price change. Differs only on dates with tick data.</div></div>
     </div>
   </details>
-  <label class="chk" for="live"><input id="live" type="checkbox" checked>Live re-run on change</label>
+  <label class="chk" for="live"><input id="live" type="checkbox" role="switch" class="sw" checked>Live re-run on change</label>
 </aside>
 <main class="results" id="results">
   <div class="figs" id="figs" role="group" aria-label="Results"></div>

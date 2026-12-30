@@ -139,7 +139,7 @@
     flashMcp.timer = setTimeout(() => { pill.classList.remove("flash"); text.removeAttribute("role"); }, 2400);
   }
 
-  /* Cross-screen hand-over (e.g. "Use in backtest" -> Backtest with this market). */
+  /* Cross-screen hand-over (e.g. "Open in Market" -> Market with this market). */
   const nav = {
     go(screen, params) {
       const q = params ? "?" + new URLSearchParams(params).toString() : "";

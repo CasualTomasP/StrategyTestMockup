@@ -100,7 +100,7 @@
       : n ? `${n} changed` : "";
     $("subtitle").title = bad ? $("subtitle").textContent : "";      // cut off when the bar is full
     $("subtitle").classList.toggle("neg", bad);
-    $("save").disabled = $("apply").disabled = bad;
+    $("save").disabled = bad;
   }
 
   /* ---------- grid ---------- */
@@ -350,11 +350,6 @@
     try { await init(); } catch (e) { toast(e.message, true); }
     $("save").addEventListener("click", () => busy($("save"), save).then(renderHeader, () => {}));
     $("reset").addEventListener("click", revert);
-    $("apply").addEventListener("click", () => busy($("apply"), async () => {
-      if (isModified()) await save();
-      nav.remember("profile", S.name);
-      nav.go("backtest", { profile: S.name, run: "1" });       // re-run the current backtest with this profile
-    }));
     $("new").addEventListener("click", () => newProfile().catch((e) => toast(e.message, true)));
     $("dup").addEventListener("click", () => duplicate().catch((e) => toast(e.message, true)));
     $("del").addEventListener("click", () => remove().catch((e) => toast(e.message, true)));

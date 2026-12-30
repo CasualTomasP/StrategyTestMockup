@@ -40,6 +40,10 @@
       <span>${fmt.esc(t)}</span>${fixed ? "" : `<button type="button" data-rm="${fmt.esc(t)}" aria-label="Remove ${fmt.esc(t)}">×</button>`}</div>`;
     $("stocks-list").innerHTML = p.symbols.map((t) => chip(t, busy && job.at === t ? "busy" : missing.has(t) ? "none" : stale.has(t) ? "check" : "ok", t === p.benchmark ? "The index your results are compared with. Always in the list." : "", t === p.benchmark)).join("")
       + [...checking].map(([t, why]) => chip(t, why ? "bad" : "busy", why || "Checking", !why)).join("");
+    const own = tickers().filter((t) => !p.fill.picked.includes(t)), top = own.length + p.fill.pool.filter((t) => !own.includes(t)).length, s = $("fill-n");
+    $("fill").checked = p.fill.picked.length > 0; $("fill").disabled = top === own.length;
+    $("fill-box").hidden = !$("fill").checked;
+    s.min = own.length + 1; s.max = top; s.value = $("fill-val").textContent = tickers().length;
     const c = all().coverage, n = c.symbols.length, k = n - c.missing.length, m = listed().length;
     const until = (day) => (day ? `, to ${dayText(day)}` : "");
     const minTo = listed().map((r) => (r.timeframes["1Min"] || {}).last).filter(Boolean).sort()[0];
@@ -48,13 +52,25 @@
       + line(!missing.size, listed().some((r) => r.stale), `Minutes: ${m - missing.size} of ${m}, ${years()} years${until(minTo)}`);
   }
 
-  /* change the saved list; `edit` gets the list as it is when its turn comes */
+  /* change the saved list; `edit` gets the list as it is when its turn comes and returns the new one, or { symbols, random } */
   function save(edit) {
     saving = saving.then(async () => {
-      try { await api.put("/api/data/stocks", { symbols: edit(tickers()) }); await reload(); }
-      catch (e) { error("stock-err", e.message); }
+      const got = edit(tickers());
+      try { await api.put("/api/data/stocks", Array.isArray(got) ? { symbols: got } : got); await reload(); }
+      catch (e) { error("stock-err", e.message); drawTickers(); }
     });
     return saving;
+  }
+
+  /* random tickers up to `total` stocks (0 = none): the drawn ones stay when the number changes */
+  function fill(total) {
+    error("stock-err", "");
+    return save((now) => {
+      const { picked, pool } = list().fill, own = now.filter((t) => !picked.includes(t)), n = Math.max(0, total - own.length);
+      const fresh = pool.filter((t) => !now.includes(t)).map((t) => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      const random = [...picked, ...fresh].slice(0, n);
+      return { symbols: [...own, ...random], random };
+    });
   }
 
   function add() {
@@ -189,6 +205,9 @@
     tfSeg = seg($("st-tf"), (v) => pick(v));
     $("st-min").value = nav.recall("market.minutes", 3);
     $("st-min").addEventListener("change", () => { nav.remember("market.minutes", years()); show(); });
+    $("fill").addEventListener("change", (e) => fill(e.target.checked ? tickers().length + 10 : 0));
+    $("fill-n").addEventListener("input", (e) => { $("fill-val").textContent = e.target.value; });
+    $("fill-n").addEventListener("change", (e) => fill(Number(e.target.value)));
     $("stock-new").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
     $("stocks-list").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (b) remove(b.dataset.rm); });
     $("tick-grid").addEventListener("click", (e) => {

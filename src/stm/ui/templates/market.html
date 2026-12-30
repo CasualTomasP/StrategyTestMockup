@@ -1,6 +1,18 @@
 {% extends "shell.html" %}
 {% block title %}Market Lab{% endblock %}
 {% block body %}
+<div class="bench">
+  <header class="topbar">
+    <h1 id="sym-title">–</h1>
+    <select aria-label="Symbol" class="fld" id="sym" style="width:120px"></select>
+    <span class="sub" id="mkt-sub"></span>
+    <span class="grow1"></span>
+    <span class="sub neg" id="gen-err" role="alert" hidden></span>
+    <button class="btn2" type="button" id="export">Export CSV</button>
+    <button class="btn" type="button" id="gen" style="min-width:110px">Generate market</button>
+  </header>
+  <div class="progress" id="gen-progress" role="progressbar" aria-label="Market progress" hidden><div></div></div>
+  <div class="work">
 <aside class="side">
   <div class="seg-line"><span class="lbl">Market</span><div class="row seg" id="seg-asset" role="radiogroup" aria-label="Asset class">
     <button class="zbtn on" type="button" role="radio" aria-checked="true" data-v="stocks">Stocks</button><button class="zbtn" type="button" role="radio" aria-checked="false" tabindex="-1" data-v="forex">Forex</button>
@@ -31,32 +43,14 @@
   </div>
   <div id="shock-box"><label class="chk" for="rnd-shocks"><input id="rnd-shocks" type="checkbox" role="switch" class="sw">Random shocks</label>
     <div id="shock-list" role="group" aria-label="Which shocks" hidden>
-      <label class="chk" for="sh-gap"><input id="sh-gap" type="checkbox" checked>Market gaps</label>
-      <label class="chk" for="sh-news"><input id="sh-news" type="checkbox" checked>News gaps</label>
-      <label class="chk" for="sh-halt"><input id="sh-halt" type="checkbox" checked>Trading halts</label>
-      <label class="chk" for="sh-thin"><input id="sh-thin" type="checkbox" checked>Thin liquidity</label>
-      <label class="chk" for="sh-corr"><input id="sh-corr" type="checkbox" checked>Crash together</label>
+      <label class="chk" for="sh-gap"><input id="sh-gap" type="checkbox" role="switch" class="sw" checked>Market gaps</label>
+      <label class="chk" for="sh-news"><input id="sh-news" type="checkbox" role="switch" class="sw" checked>News gaps</label>
+      <label class="chk" for="sh-halt"><input id="sh-halt" type="checkbox" role="switch" class="sw" checked>Trading halts</label>
+      <label class="chk" for="sh-thin"><input id="sh-thin" type="checkbox" role="switch" class="sw" checked>Thin liquidity</label>
+      <label class="chk" for="sh-corr"><input id="sh-corr" type="checkbox" role="switch" class="sw" checked>Crash together</label>
     </div></div>
-  <div class="divider"></div>
-  <div class="section-title">Saved markets</div>
-  <div id="saved" class="list"><div class="empty">Loading...</div></div>
-  <div class="side-foot">
-    <div class="sub" id="gen-err" role="alert" style="color:#f87171" hidden></div>
-    <div class="progress" id="gen-progress" hidden><div></div></div>
-    <button class="btn" type="button" id="gen">Generate market</button>
-    <a href="/backtest" class="btn2" id="use" style="display:flex;align-items:center;justify-content:center;text-decoration:none;height:36px;box-sizing:border-box">Use in backtest</a>
-  </div>
 </aside>
 <main class="main">
-  <div class="title-row">
-    <div class="row" style="gap:10px"><h1 class="screen" id="sym-title">–</h1>
-      <select aria-label="Symbol" class="fld" id="sym" style="width:120px"></select>
-      <span class="sub" id="mkt-sub"></span></div>
-    <div class="row" style="gap:16px">
-      <div class="legend" id="legend"><span title="Staircase up (higher highs, higher lows); close above a rising 200-day SMA"><span class="sq" style="background:#3b82f6"></span>Bull</span><span title="Sideways: ADX below 20, 50- and 200-day SMAs flat and tangled"><span class="sq" style="background:#71717a"></span>Range</span><span title="20 % or more below the recent peak; death cross (50-day SMA below the 200-day), both falling"><span class="sq" style="background:#f59e0b"></span>Bear</span><span title="Near-vertical plunge with a red volume spike and RSI below 30"><span class="sq" style="background:#ef4444"></span>Crash</span></div>
-      <button class="btn2" type="button" id="export" style="height:36px;padding:0 14px;font-size:13px">Export CSV</button>
-    </div>
-  </div>
   <section class="card chart-card grow">
     <div class="between">
       <div class="row" style="gap:4px" role="group" aria-label="Visible range">
@@ -71,15 +65,8 @@
         <label class="chk" style="margin-left:10px"><input id="show-ma" type="checkbox" role="switch" class="sw" checked>
           <span class="line-sw" style="background:#60a5fa"></span><span id="ma-fast">MA</span> <span class="line-sw" style="background:#f472b6"></span><span id="ma-slow">MA</span></label>
       </div>
-      <div class="row" style="gap:4px" role="group" aria-label="Candle size" id="sizes">
-        <button class="zbtn" type="button" data-size="auto" title="The finest size that fits the visible range">Auto</button>
-        <button class="zbtn" type="button" data-size="1Week">1W</button><button class="zbtn" type="button" data-size="1Day">1D</button>
-        <button class="zbtn" type="button" data-size="1Hour">1H</button><button class="zbtn" type="button" data-size="30Min">30m</button>
-        <button class="zbtn" type="button" data-size="10Min">10m</button><button class="zbtn" type="button" data-size="5Min">5m</button>
-        <button class="zbtn" type="button" data-size="1Min">1m</button>
-      </div>
     </div>
-    <div id="chart" class="zoomable"><div class="empty">Generate a market or pick a saved one.</div></div>
+    <div id="chart" class="zoomable"><div class="empty">Generate a market.</div></div>
     <div id="chart-tip" class="chart-tip" hidden></div>
     <div id="chart-cross" class="chart-cross" hidden></div>
     <div style="display:flex;flex-direction:column;gap:4px"><div class="between" style="font-size:11px;color:var(--muted)"><span id="strip-lbl">Index regime</span><span id="zoom-info" title="Scroll to zoom, drag to move, double-click for everything"></span></div><div id="strip"></div></div>
@@ -92,5 +79,7 @@
       <div class="sub" id="character"></div></section>
   </div>
 </main>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}<script src="/static/js/stockdata.js"></script><script src="/static/js/market.js"></script>{% endblock %}
