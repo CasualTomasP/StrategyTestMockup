@@ -35,9 +35,9 @@
   <div class="section-title">Export</div>
   <div><label class="lbl" for="tfx">Bot timeframe</label><select id="tfx" class="fld" title="Bar size the bot will run on; sets periods_per_year in the manifest"><option value="">Latest run (else 1Day)</option><option>1Day</option><option>1Hour</option><option>15Min</option><option>5Min</option><option>1Min</option></select></div>
   <div><label class="lbl" for="freeze">Freeze as</label><select id="freeze" class="fld"></select></div>
-  <label for="inclrisk" class="chk"><input id="inclrisk" type="checkbox" checked>Include risk layer &amp; sizing</label>
-  <label for="inclrep" class="chk"><input id="inclrep" type="checkbox" checked>Attach latest robustness report</label>
-  <label for="incllog" class="chk"><input id="incllog" type="checkbox">Include run log</label>
+  <label for="inclrisk" class="chk"><input id="inclrisk" type="checkbox" role="switch" class="sw" checked>Include risk layer &amp; sizing</label>
+  <label for="inclrep" class="chk"><input id="inclrep" type="checkbox" role="switch" class="sw" checked>Attach latest robustness report</label>
+  <label for="incllog" class="chk"><input id="incllog" type="checkbox" role="switch" class="sw">Include run log</label>
   <button class="btn2" type="button" id="export" style="height:36px">Export</button>
 </aside>
 {% endblock %}

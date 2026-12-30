@@ -38,6 +38,7 @@ class Position:
     adds: list = field(default_factory=list)   # (time, price[, decision row]) of each add
     first_target: float = math.nan
     decision: int = -1             # row in the run's decisions that opened it
+    rates: dict | None = None      # FX pairs without USD: symbol -> USD per quote unit now (kept current by the engine)
 
     @property
     def direction(self) -> int:
@@ -45,10 +46,14 @@ class Position:
 
     def uv(self, price: float) -> float:
         """Account currency (USD) per quote-currency unit at `price`."""
-        return 1.0 if self.usd_quote else 1.0 / price
+        if self.usd_quote:
+            return 1.0
+        return self.rates[self.symbol] if self.rates and self.symbol in self.rates else 1.0 / price
 
     def value(self, price: float) -> float:
-        return self.qty * price if self.usd_quote else self.qty
+        if self.usd_quote:
+            return self.qty * price
+        return self.qty * price * self.uv(price) if self.rates and self.symbol in self.rates else self.qty
 
     def open_risk(self, price: float) -> float:
         """Money lost if the stop is hit from here (0 if the stop locks in profit or no stop)."""
@@ -100,6 +105,7 @@ class Trade:
     exit_stop: float = math.nan  # stop (or tighter trail) in force at the exit
     first_target: float = math.nan
     exit_target: float = math.nan
+    quote_usd: float = math.nan  # FX pairs without USD: USD per quote unit at the exit
     entry_decision: int = -1     # rows of decisions.csv; -1 = no signal behind it (stop, session close, ...)
     exit_decision: int = -1
 
@@ -113,6 +119,7 @@ class Portfolio:
     financing_paid: float = 0.0
     pnl_model: bool = False                 # FX: cash moves only by fees and realised P&L (no notional outlay)
     usd_quote: object = None                # FX: callable symbol -> bool
+    rates: dict | None = None               # FX pairs without USD, see Position.rates
 
     def equity(self, prices: dict[str, float]) -> float:
         if self.pnl_model:
@@ -138,10 +145,11 @@ class Portfolio:
             rps = abs(price - stop) if stop is not None else 0.0
             uq = self.usd_quote(symbol) if self.usd_quote else True
             pos = Position(symbol, qty, price, time, bar, stop, target, trail, tag,
-                           initial_risk=rps * abs(qty) * (1.0 if uq else 1.0 / price), risk_per_share=rps, fees=fee,
+                           initial_risk=0.0, risk_per_share=rps, fees=fee, rates=self.rates,
                            true_regime=true_regime, sized_by=sized_by, usd_quote=uq, first_price=price,
                            first_stop=math.nan if stop is None else stop,
                            first_target=math.nan if target is None else target, decision=decision)
+            pos.initial_risk = rps * abs(qty) * pos.uv(price)
             self.positions[symbol] = pos
             return pos
         # add in the same direction: average price, tighten nothing automatically
@@ -191,6 +199,7 @@ class Portfolio:
             adds=json.dumps(pos.adds) if pos.adds else "", exit_stop=exit_stop,
             first_target=pos.first_target, exit_target=math.nan if pos.target is None else pos.target,
             entry_decision=pos.decision, exit_decision=decision,
+            quote_usd=k if pos.rates and symbol in pos.rates else math.nan,
         )
         self.trades.append(trade)
         if fraction >= 1.0 - 1e-12:

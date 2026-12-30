@@ -82,7 +82,7 @@ def pip(pair: str) -> float:
 def cell_files(raw: Path, pair: str, tf: str, year: int, month: int | None = None, now=None) -> list[str]:
     """The files that make up one grid cell (finished periods only). The running year comes month by month."""
     now = pd.Timestamp(now or pd.Timestamp.now())
-    if pair not in fxdata.MAJORS or tf not in ("M1", "T"):
+    if pair not in fxdata.PAIRS or tf not in ("M1", "T"):
         raise ValueError(f"unknown forex file: {pair} {tf}")
     if tf == "T":
         return [file_name(pair, tf, year, month)] if month and (year, month) < (now.year, now.month) else []
@@ -159,6 +159,17 @@ def _ecb_rate(ecb: pd.DataFrame, pair: str) -> pd.Series:
     base, quote = pair[:3], pair[3:]
     per_eur = lambda c: 1.0 if c == "EUR" else ecb[c]           # noqa: E731
     return (per_eur(quote) / per_eur(base)).dropna()
+
+
+def usd_per_quote(root: Path, pair: str, days: pd.DatetimeIndex) -> np.ndarray:
+    """USD per unit of the pair's quote currency on each day: the ECB rate of the day before, so no look-ahead."""
+    ecb = read_ecb(root)
+    if ecb is not None:
+        rate = _ecb_rate(ecb, pair[3:] + "USD")
+        at = rate.index.searchsorted(days, "left") - 1
+        if len(rate) and at.min() >= 0 and (days - rate.index[at]).max() <= pd.Timedelta(days=14):
+            return rate.to_numpy(float)[at]
+    raise ValueError(f"no ECB rates to convert {pair} profits to USD on these days: download forex data again")
 
 
 def _read_csv(path: Path, sep: str, names: list[str], fmt: str) -> pd.DataFrame:
@@ -389,7 +400,7 @@ def run(root: Path, names: list[str], download: bool = False, progress=lambda i,
 
 def table(root: Path) -> list[dict]:
     """One row per imported (or failed) pair and period, rows that need a look first."""
-    meta = {p: half_spread(store.read_meta(root, SOURCE, p)) for p in fxdata.MAJORS}
+    meta = {p: half_spread(store.read_meta(root, SOURCE, p)) for p in fxdata.PAIRS}
     rows = []
     for name, e in read_quality(root).items():
         half = np.array(e["spread"]) / 2.0 if e.get("spread") else meta.get(e["pair"])
@@ -408,7 +419,7 @@ def status(root: Path, now=None) -> dict:
     by_name = {r["name"]: r for r in rows}
     names = {f.name for f in raw.glob("*.zip") if NAME.match(f.name)} | set(by_name)
     keys = {(p, tf, int(y), int(m) if tf == "T" else None) for p, tf, y, m in (NAME.match(n).groups() for n in names)
-            if p in fxdata.MAJORS}
+            if p in fxdata.PAIRS}
     cells = {}
     for pair, tf, year, month in keys:
         files = cell_files(raw, pair, tf, year, month, now)
@@ -438,5 +449,5 @@ def status(root: Path, now=None) -> dict:
         cell["open"] = cell["state"] == "failed" or (missing > 0 and cell["state"] != "raw")
         cell["files"] = sum(by_name[n]["status"] == "failed" if n in by_name else n not in on_disk for n in wanted)
         cells[cell_key(pair, tf, year, month)] = cell
-    return {"pairs": list(fxdata.MAJORS), "year": int(now.year), "month": int(now.month), "cells": cells,
+    return {"pairs": list(fxdata.PAIRS), "year": int(now.year), "month": int(now.month), "cells": cells,
             "waiting": len(waiting(root)), "rows": rows}

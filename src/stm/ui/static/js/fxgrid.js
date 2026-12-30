@@ -5,14 +5,19 @@
   const $ = (id) => document.getElementById(id);
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const WORDS = { none: "not downloaded", raw: "downloaded, not imported", queued: "queued", busy: "working", ok: "imported",
-                  check: "imported, check", failed: "failed", future: "not available yet" };
-  const GLYPH = { sel: "■", raw: "↓", queued: "·", ok: "✓", check: "!", failed: "×" };
+                  check: "imported, check", part: "partly imported", failed: "failed", future: "not available yet" };
+  const GLYPH = { sel: "■", raw: "↓", queued: "·", ok: "✓", part: "◐", check: "!", failed: "×" };
   const TITLE = { ok: ["Pass", "Looks good"], check: ["Watch", "Check prices"], failed: ["Fail", "Failed"] };
 
+  const CCY = ["USD", "EUR", "GBP", "JPY", "CHF", "AUD", "CAD", "NZD"];
+
   let st = null;                       // /api/data/forex
+  let ccy = "USD";                     // the grid shows this currency against the 7 others
   let tf = "M1", year = null, first = 2020, focus = [1, 1], selected = new Set(), shown = null;
   let job = null;                      // { id, cells, index }
 
+  const pairOf = (other) => (st ? st.pairs.find((p) => p.includes(ccy) && p.includes(other)) : ccy + other);
+  const others = () => CCY.filter((c) => c !== ccy);
   const rows = () => (tf === "M1" ? Array.from({ length: st.year - first + 1 }, (_, i) => ({ y: st.year - i, name: String(st.year - i) }))
     : MONTHS.map((m, i) => ({ y: year, m: i + 1, name: m })));
   const key = (pair, row) => `${pair}:${tf}:${row.y}${tf === "T" ? `-${row.m}` : ""}`;
@@ -34,19 +39,21 @@
   function draw() {
     const g = $("fx-grid");
     const had = g.contains(document.activeElement);
-    const pairs = st ? st.pairs : ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD"];
+    const pairs = others().map(pairOf);
+    const busy = [...selected, ...(job ? job.cells.slice(job.index) : [])];              // a dot on every currency with picked or running pairs that this view hides
+    $("fx-ccy").querySelectorAll("button").forEach((b) => b.classList.toggle("has", busy.some((k) => k.slice(0, 6).includes(b.dataset.v) && !k.slice(0, 6).includes(ccy))));
     const list = st ? rows() : [2025, 2024, 2023].map((y) => ({ y, name: String(y) }));
     g.setAttribute("aria-label", `Forex data by pair and ${tf === "M1" ? "year" : "month"}`);
     const openKeys = (cells) => cells.filter(([p, r]) => cell(p, r).open).map(([p, r]) => key(p, r));
     const head = (ks, text, full, r, c) => `<button type="button" data-r="${r}" data-c="${c}" data-head="${ks.join(" ")}"
       aria-pressed="${ks.length > 0 && ks.every((k) => selected.has(k))}" aria-label="${full}" title="${full}">${text}</button>`;
     let html = `<div class="fx-row" role="row"><span role="columnheader"></span>${pairs.map((p, i) =>
-      `<span role="columnheader">${head(openKeys(list.map((r) => [p, r])), p.replace("USD", ""), p, 0, i + 1)}</span>`).join("")}</div>`;
+      `<span role="columnheader">${head(openKeys(list.map((r) => [p, r])), p.replace(ccy, ""), p, 0, i + 1)}</span>`).join("")}</div>`;
     list.forEach((row, ri) => {
       html += `<div class="fx-row" role="row"><span role="rowheader">${head(openKeys(pairs.map((p) => [p, row])), row.name, tf === "M1" ? row.name : `${row.name} ${row.y}`, ri + 1, 0)}</span>`;
       pairs.forEach((p, ci) => {
-        const c = cell(p, row), k = key(p, row), on = selected.has(k), state = on ? "sel" : c.state;
-        const word = WORDS[c.state] + (on ? ", selected" : "");
+        const c = cell(p, row), k = key(p, row), on = selected.has(k), now = c.files && TITLE[c.state] && c.state !== "failed" ? "part" : c.state, state = on ? "sel" : now;
+        const word = WORDS[now] + (on ? ", selected" : "");
         html += `<span role="gridcell"><button type="button" data-r="${ri + 1}" data-c="${ci + 1}" data-state="${state}" data-pair="${p}" data-row="${ri}"
           aria-label="${cellName(p, row)}, ${word}" title="${cellName(p, row)} · ${word}"${c.state === "future" ? " disabled" : ""}>${GLYPH[state] || ""}</button></span>`;
       });
@@ -209,6 +216,8 @@
   }
 
   function init() {
+    $("fx-ccy").innerHTML = CCY.map((c) => `<button class="zbtn" type="button" role="radio" data-v="${c}">${c}</button>`).join("");
+    seg($("fx-ccy"), (v) => { ccy = v; shown = null; focus = [1, 1]; draw(); card(null); }).set(ccy);
     seg($("fx-tf"), (v) => { tf = v; selected.clear(); shown = null; focus = [1, 1]; if (st) refresh(); }).set(tf);
     $("fx-year").addEventListener("change", (e) => { year = Number(e.target.value); selected.clear(); draw(); card(null); });
     $("fx-older").addEventListener("click", () => { first = Math.max(2000, first - 5); refresh(); });

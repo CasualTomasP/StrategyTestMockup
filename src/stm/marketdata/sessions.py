@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+from pandas.tseries import holiday as hol
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,18 @@ SESSIONS: dict[str, Session] = {s.id: s for s in (
     # fx: Sun 17:00 - Fri 17:00 New York in 5 sessions (Mon..Fri), each labelled by the day it ends at 17:00 (the rollover)
     Session("fx", "America/New_York", ((0, 24 * _H),), 260, shift_hours=7),
 )}
+
+
+class _NYSE(hol.AbstractHolidayCalendar):
+    rules = [hol.Holiday("New Year", month=1, day=1, observance=hol.sunday_to_monday), hol.USMartinLutherKingJr, hol.USPresidentsDay,
+             hol.GoodFriday, hol.USMemorialDay, hol.Holiday("Juneteenth", month=6, day=19, start_date="2022-01-01", observance=hol.nearest_workday),
+             hol.Holiday("Independence Day", month=7, day=4, observance=hol.nearest_workday), hol.USLaborDay, hol.USThanksgivingDay,
+             hol.Holiday("Christmas", month=12, day=25, observance=hol.nearest_workday)]
+
+
+def nyse_days(start, end) -> pd.DatetimeIndex:
+    """Weekdays without the regular US exchange holidays (one-off closures are not known)."""
+    return pd.bdate_range(start, end).difference(_NYSE().holidays(start, end))
 
 
 def get(session_id: str) -> Session:

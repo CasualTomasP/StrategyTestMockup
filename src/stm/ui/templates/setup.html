@@ -23,6 +23,7 @@
     </div>
     <div id="st-ticks" hidden>
       <div id="tick-grid" class="fx-grid" role="group" aria-label="Tick days"></div>
+      <button class="linkbtn" type="button" id="tick-older">Older weeks</button>
       <div id="tick-card" class="status-card" aria-live="polite"></div>
     </div>
     <div class="side-foot">
@@ -38,6 +39,7 @@
     <div class="seg-line"><div class="row seg" id="fx-tf" role="radiogroup" aria-label="Forex data kind" style="grid-column:1/-1">
       <button class="zbtn on" type="button" role="radio" aria-checked="true" data-v="M1">Minutes</button><button class="zbtn" type="button" role="radio" aria-checked="false" tabindex="-1" data-v="T">Ticks</button>
     </div></div>
+    <div class="row seg" id="fx-ccy" role="radiogroup" aria-label="Currency"></div>
     <div class="empty-note" id="fx-empty" hidden>No forex data yet. Pick pairs and years.</div>
     <div class="sub" id="fx-load"></div>
     <select class="fld" id="fx-year" aria-label="Year" hidden></select>

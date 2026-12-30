@@ -176,6 +176,8 @@ def notional(trades: pd.DataFrame, price: str) -> np.ndarray:
     value = qty * trades[price].to_numpy(float)
     if "symbol" not in trades:
         return value
+    if "quote_usd" in trades:                # pairs without USD: the rate of the exit
+        value = value * trades["quote_usd"].fillna(1.0).to_numpy(float)
     return np.where(trades["symbol"].isin([s for s in FX_MAJORS if not s.endswith("USD")]), qty, value)
 
 

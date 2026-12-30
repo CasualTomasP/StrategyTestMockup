@@ -58,7 +58,7 @@
     document.addEventListener("mcp-status", (e) => renderMcp(e.detail));
     StockData.init(() => presets, loadPresets);
     FxGrid.init();
-    if (nav.param("data")) StockData.pick(nav.param("data"), Number(nav.param("years")));      // sent by Market: what a build is missing
+    if (nav.param("data")) StockData.pick(nav.param("data"), Number(nav.param("years")), nav.param("days"));      // sent by Market: what a build is missing
     FxGrid.load();
     try { await loadPresets(); await StockData.load(); } catch (e) { toast(e.message, true); }
   });

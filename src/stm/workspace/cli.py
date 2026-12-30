@@ -477,11 +477,11 @@ def data_fetch(
         names += [s for s in [*p["symbols"], p.get("benchmark")] if s and s not in names]
     if not names:
         _fail("give --symbols or --preset")
-    from stm.generator.candles import FX_MAJORS
+    from stm.marketdata.fxdata import PAIRS
 
     if source:
         _fail(f"--source {source} was removed (cTrader and Dukascopy): forex now comes from histdata.com, drop --source")
-    if all(n in FX_MAJORS for n in names):
+    if all(n in PAIRS for n in names):
         _forex_fetch(home, names, years, fine, from_, to)
         return
     if fine:

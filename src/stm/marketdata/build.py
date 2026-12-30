@@ -58,6 +58,8 @@ def _merged(path: str, mtime: int) -> dict:
             for t in mine:
                 ds["symbols"].setdefault(t, {"source": "alpaca", "vendor": t, "session": "us"})
             ds["presets"][STOCKS_PRESET]["symbols"] = list(mine)
+    for s in fxdata.CROSSES:           # a build takes them only when it names them (`pairs`)
+        ds["symbols"][s] = {"source": histdata.SOURCE, "vendor": s, "session": "fx"}
     for p in ds["presets"].values():
         if p.get("broad"):
             names = [s for s, v in ds["symbols"].items() if "calib" in v] + ds["presets"][STOCKS_PRESET]["symbols"]
@@ -90,22 +92,65 @@ def _tf_info(root: Path, source: str, symbol: str, tf: str) -> dict | None:
     return store.read_meta(root, source, symbol).get("timeframes", {}).get(tf)
 
 
+def _fx_date(t: str) -> str:
+    """The session's date (it starts the evening before in UTC)."""
+    return str(sessions.to_local(pd.Series([pd.Timestamp(t)]), sessions.get("fx"))[0].date())
+
+
+def fx_pairs(root: Path) -> list[dict]:
+    """The imported forex pairs with their first and last session."""
+    out = []
+    for s in fxdata.PAIRS:
+        meta = store.read_meta(root, histdata.SOURCE, s)
+        v = meta.get("timeframes", {}).get("1Min")
+        if v:
+            out.append({"symbol": s, "first": _fx_date(v["first"]), "last": _fx_date(v["last"]), "spread": bool(meta.get("spread_months"))})
+    return out
+
+
+def trading_days(root: Path, since: str = "2016-01-04") -> list[str]:
+    """Finished US sessions, oldest first: the benchmark's stored daily bars, outside their range the exchange calendar."""
+    p = datasets()["presets"][STOCKS_PRESET]
+    now = pd.Timestamp.now(tz="America/New_York") - pd.Timedelta(minutes=16)        # as alpaca.DELAY
+    days = sessions.nyse_days(since, now.date())
+    bars = store.read_bars(root, "alpaca", p.get("benchmark") or p["symbols"][0], "1Day")
+    if len(bars):
+        have = pd.DatetimeIndex(bars["timestamp"].dt.tz_convert("America/New_York").dt.tz_localize(None).dt.normalize())
+        days = days[(days < have[0]) | (days > have[-1])].union(have[have >= pd.Timestamp(since)])
+    out = [d.strftime("%Y-%m-%d") for d in days]
+    return out[:-1] if out and pd.Timestamp(f"{out[-1]} 16:00", tz="America/New_York") > now else out
+
+
+def tick_days(root: Path) -> list[dict]:
+    """store.fine_days for the ticker list: a stock counts on a day when a build can use it (ticks and minute bars)."""
+    p = datasets()["presets"][STOCKS_PRESET]
+    bench = p.get("benchmark")
+    have = {s: v for s in [*p["symbols"], bench] if s and (v := _tf_info(root, "alpaca", s, "1Min"))}
+    bars = lambda s, day: s in have and have[s]["first"][:10] <= day <= have[s]["last"][:10]      # noqa: E731
+    out = []
+    for r in store.fine_days(root):
+        ok = [s for s in r["symbol_list"] if s in p["symbols"] and bars(s, r["day"]) and (not bench or bars(bench, r["day"]))]
+        out.append({**r, "symbols": len(ok), "symbol_list": ok})
+    return out
+
+
 def coverage(root: Path, preset: str) -> dict:
     """Per-symbol stored range of a real preset, for `stm data status` and the UI."""
     ds = datasets()
     p = ds["presets"][preset]
     names = list(p["symbols"]) + ([p["benchmark"]] if p.get("benchmark") and p["benchmark"] not in p["symbols"] else [])
     rows, missing = [], []
-    sess = sessions.get(p["session"])
-    def date(t):                          # forex: the session's date (it starts the evening before in UTC)
-        return str(sessions.to_local(pd.Series([pd.Timestamp(t)]), sess)[0].date()) if p["class"] == "forex" else t[:10]
+    date = _fx_date if p["class"] == "forex" else lambda t: t[:10]
+    due = trading_days(root)[-1] if p["class"] == "stocks" else None
+    closed = pd.Timestamp(f"{due} 16:16", tz="America/New_York") if due else None      # data is behind when fetched before
     for s in names:
         src = ds["symbols"][s]["source"]
         tfs = {tf: _tf_info(root, src, s, tf) for tf in ("1Day", "1Min")}
+        stale = bool(due) and any(pd.Timestamp(v["fetched_at"]) < closed for v in tfs.values() if v and v.get("fetched_at"))
         tfs = {k: {"first": date(v["first"]), "last": date(v["last"]), "rows": v["rows"]} for k, v in tfs.items() if v}
         if not tfs:
             missing.append(s)
-        rows.append({"symbol": s, "source": src, "timeframes": tfs})
+        rows.append({"symbol": s, "source": src, "timeframes": tfs, "stale": stale})
     have = [r for r in rows if r["timeframes"]]
     broad, delisted, span = bool(p.get("broad")), 0, have
     if broad:                          # names come and go: the benchmark's range is the market's
@@ -283,10 +328,10 @@ def _sessions_ending(root: Path, ds: dict, sess, ref: str, day: str, n: int) -> 
             return [d.strftime("%Y-%m-%d") for d in got[-n:]]
     except DataMissing:
         pass
-    return [d.strftime("%Y-%m-%d") for d in pd.bdate_range(end=end, periods=n)]
+    return [d.strftime("%Y-%m-%d") for d in sessions.nyse_days(end - pd.Timedelta(days=n * 2 + 10), end)[-n:]]
 
 
-def session_windows(root: Path, days: list[str], n: int = 4) -> dict[str, list[str]]:
+def session_windows(root: Path, days: list[str], n: int = 5) -> dict[str, list[str]]:
     """For each stocks day, the n sessions ending on it as the build sees them (holidays skipped), for the UI."""
     ds = datasets()
     p = ds["presets"][STOCKS_PRESET]
@@ -338,7 +383,7 @@ def _forex_quotes(root: Path, sess, names: list[str], days: pd.DatetimeIndex) ->
 
 
 def build_real(store_, preset_name: str, timeframe: str = "1Day", day: str | None = None, days: int | None = None,
-               hours: float | None = None, years: float | None = None, check=lambda: None) -> Market:
+               hours: float | None = None, years: float | None = None, check=lambda: None, pairs: list[str] | None = None) -> Market:
     """The build of the CLI, the app and MCP: `days` / `hours` make 1Min sessions, else `timeframe` history of `years`.
     Forex: `day` is the last day (default: the newest); hours crop one session."""
     short = bool(days or hours)
@@ -346,15 +391,16 @@ def build_real(store_, preset_name: str, timeframe: str = "1Day", day: str | Non
         raise ValueError("years must be more than 0")
     forex = datasets()["presets"].get(preset_name, {}).get("class") == "forex"
     return build_market(store_, preset_name, "1Min" if short else timeframe, day=day if short or forex else None,
-                        days=days or 1, years=None if short else years, hours=hours, check=check)
+                        days=days or 1, years=None if short else years, hours=hours, check=check, pairs=pairs)
 
 
 def build_market(store_, preset_name: str, timeframe: str = "1Day", day: str | None = None, days: int = 1,
-                 years: float | None = None, check=lambda: None, hours: float | None = None) -> Market:
+                 years: float | None = None, check=lambda: None, hours: float | None = None,
+                 pairs: list[str] | None = None) -> Market:
     """A real market. Stocks: `day` (YYYY-MM-DD) builds the `days` intraday sessions ending on it from downloaded
     tick days (trades + 1Min bars, optional quotes); without it the stored history, cut to its last `years` when given.
     Forex: always from the imported 1Min bars, ending on `day` (default: the newest): the last `years`, or without
-    `years` the last `days` sessions. `hours` (forex) crops the session."""
+    `years` the last `days` sessions. `hours` (forex) crops the session; `pairs` (forex) replaces the preset's list."""
     n_sess = days
     ds = datasets()
     if preset_name not in ds["presets"]:
@@ -366,6 +412,14 @@ def build_market(store_, preset_name: str, timeframe: str = "1Day", day: str | N
     root = store_.market_data_dir
     bench = preset.get("benchmark")
     syms = list(preset["symbols"])
+    if pairs is not None:
+        if preset.get("class") != "forex" or not pairs or set(pairs) - set(fxdata.PAIRS):
+            raise ValueError(f"pairs: one or more of {', '.join(fxdata.PAIRS)} (forex only)")
+        lack = [s for s in pairs if not _tf_info(root, histdata.SOURCE, s, "1Min")]
+        if lack:
+            raise DataMissing(f"no data for {', '.join(lack)}; run: {fetch_command(lack)}")
+        syms, pairs = [s for s in fxdata.PAIRS if s in pairs], None if set(pairs) == set(syms) else pairs
+    label = None if pairs is None else "-".join(syms) if len(syms) <= 2 else f"forex-{len(syms)}-pairs"
     names = syms + ([bench] if bench and bench not in syms else [])
     forex = preset.get("class") == "forex"
     quotes: dict[str, pd.DataFrame] = {}
@@ -462,6 +516,8 @@ def build_market(store_, preset_name: str, timeframe: str = "1Day", day: str | N
         check()
         f = frames[bench if key == INDEX_SYMBOL else key]
         df = pd.DataFrame({"timestamp": ts.to_numpy(), **{c: f[c].to_numpy(float) for c in _COLS}})
+        if key in fxdata.CROSSES:                          # neither side is USD: the engine converts with this rate
+            df["usd"] = histdata.usd_per_quote(root, key, pd.DatetimeIndex(df["timestamp"]).normalize())
         bars[key] = df
         lab, quality = mlabels.symbol_quality(df, forex, float(sess.days_per_year))    # forex: all range
         regs[key] = pd.DataFrame({"timestamp": df["timestamp"],
@@ -497,7 +553,7 @@ def build_market(store_, preset_name: str, timeframe: str = "1Day", day: str | N
             for s in names}
     key = [used, early, day] + ([hours] if hours else [])
     digest = hashlib.sha1(json.dumps(key, sort_keys=True).encode()).hexdigest()[:6]
-    mid = f"{preset_name}-{timeframe}-{first:%Y%m%d}-{last:%Y%m%d}-{digest}"
+    mid = f"{label or preset_name}-{timeframe}-{first:%Y%m%d}-{last:%Y%m%d}-{digest}"
     close_min = sess.close_min("2999-01-01")
     by_day = dict(early)
     if sess.changes:                               # older days with another regular close (Tokyo before 2024-11-05)
@@ -520,6 +576,8 @@ def build_market(store_, preset_name: str, timeframe: str = "1Day", day: str | N
                     "close_by_day": by_day, "days_per_year": sess.days_per_year},
         "symbols": order, "regimes": per[order[0]]["regimes"], "per_symbol": per,
     }
+    if label:
+        meta["real"]["label"] = label
     if sub_info:
         meta["subbars"] = sub_info
     meta["asset"] = "forex" if forex else "stocks"
@@ -603,13 +661,21 @@ def fine_symbols(symbols: list[str]) -> list[tuple[str, str]]:
     return [(s, ds["symbols"][s]["vendor"]) for s in symbols]
 
 
-def last_days(root: Path, symbol: str, n: int) -> list[str]:
-    """The last n trading days of a symbol (from its stored 1Min bars; weekdays when there are none)."""
-    df = store.read_bars(root, "alpaca", symbol, "1Min", since=pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=45))
-    if len(df):
-        d = df["timestamp"].dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d").unique()
-        return sorted(d)[-n:]
-    return [x.strftime("%Y-%m-%d") for x in pd.bdate_range(end=pd.Timestamp.now().normalize(), periods=n)]
+def _minutes_for(root: Path, symbols: list[str], days: list[str], log, should_stop) -> list[str]:
+    """Bring the minute bars of `symbols` up to `days` (a build needs both); returns what failed."""
+    p = datasets()["presets"][STOCKS_PRESET]
+    names = list(dict.fromkeys([*symbols, *([p["benchmark"]] if p.get("benchmark") else [])]))
+    since = min(min(days), (pd.Timestamp.now() - pd.DateOffset(years=3)).strftime("%Y-%m-%d"))
+    failed = []
+    for s in names:
+        if should_stop():
+            break
+        v = _tf_info(root, "alpaca", s, "1Min")
+        if not v or v["first"][:10] > min(days):
+            failed += fetch(root, [s], ["1Min"], since=since, log=log)
+        elif v["last"][:10] < max(days):
+            failed += fetch(root, [s], ["1Min"], update=True, log=log)
+    return failed
 
 
 def fetch_fine(root: Path, symbols: list[str], days: int = 3, since: str | None = None, until: str | None = None,
@@ -627,11 +693,16 @@ def fetch_fine(root: Path, symbols: list[str], days: int = 3, since: str | None 
         elif since:
             ds_ = [d.strftime("%Y-%m-%d") for d in pd.bdate_range(since, until or pd.Timestamp.now().normalize())]
         else:
-            ds_ = last_days(root, s, days)
+            ds_ = trading_days(root)[-days:]
         plan += [(s, vendor, d) for d in ds_]
+    plan.sort(key=lambda x: x[2])                      # day by day, so a cancelled run leaves whole days
     client = alpaca.Client(*alpaca.get_keys(), log=log)
     out = {"done": 0, "skipped": 0, "incomplete": 0, "failed": [], "stopped": False, "total": len(plan),
            "quotes": {"done": 0, "skipped": 0, "incomplete": 0}}
+    if plan:
+        if progress:
+            progress("minute", "bars", 0, len(plan))
+        out["failed"] += [f"{s} minute bars" for s in _minutes_for(root, symbols, [d for *_, d in plan], log, should_stop)]
     for i, (s, vendor, d) in enumerate(plan):
         if should_stop():
             out["stopped"] = True

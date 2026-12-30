@@ -44,6 +44,25 @@
   }
   /* no picking: forex has one set; stocks use everything, or the ticker list for single sessions (ticks are downloaded for it only) */
   const realPreset = () => presets.find((x) => x.kind === "real" && (isFx() ? x.class === "forex" : x.class !== "forex" && x.coverage.broad === !isIntraweek()));
+  /* real forex: the imported pairs, the picked ones (default: those with USD) and the days they share */
+  const imported = () => (realPreset() || {}).pairs || [];
+  const picked = () => {
+    const usd = imported().filter((x) => x.symbol.includes("USD"));
+    const on = ST.pairs || (usd.length ? usd : imported()).map((x) => x.symbol);
+    return imported().filter((x) => on.includes(x.symbol));
+  };
+  function fxRange() {
+    const ps = picked(), first = ps.map((x) => x.first).sort().pop(), last = ps.map((x) => x.last).sort()[0];
+    return ps.length && first <= last ? { first, last } : {};
+  }
+  /* sessions from the first shared day to the End day, and whether the length asks for more */
+  function fxSessions() {
+    const r = fxRange(), end = $("end-day").value || r.last;
+    let n = 0;
+    for (let t = Date.parse(r.first); t <= Date.parse(end); t += 864e5) if (new Date(t).getUTCDay() % 6) n++;
+    return n;
+  }
+  const fxShort = () => !!fxRange().first && fxSessions() * 1.02 < (stop().y ? stop().y * 260 : stop().d || 1);
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const dparts = (d) => { const [y, m, dd] = d.split("-").map(Number); return { y, m, dd, wd: new Date(Date.UTC(y, m - 1, dd)).getUTCDay() }; };
@@ -61,7 +80,7 @@
     try { presets = await api.get("/api/presets"); }
     catch (e) { $("preset").innerHTML = ""; throw e; }
     // first visit with no real data: start where Generate works
-    if (firstVisit && !presets.some((x) => x.kind === "real" && x.coverage.first)) ST.source = "synthetic";
+    if (firstVisit && !presets.some((x) => x.kind === "real" && (x.coverage.first || (x.pairs || []).length))) ST.source = "synthetic";
     fillPresets();
     $("preset").disabled = false;
     panelState();
@@ -123,29 +142,39 @@
   function realInfo() {
     const p = realPreset(), hint = $("len-hint");
     hint.hidden = true;
-    $("real-none").hidden = !(isReal() && p && (!isFx() && isIntraweek() ? !dayRows.length : !p.coverage.first));
-    $("real-none-txt").textContent = isFx() ? "No forex data yet." : "No real data yet.";
+    $("real-none").hidden = !(isReal() && p && (isFx() ? !imported().length : isIntraweek() ? !dayRows.length : !p.coverage.first));
+    $("real-none-txt").textContent = isFx() ? "No forex data yet." : isIntraweek() ? "No complete day yet." : "No real data yet.";
     if (!isReal() && stop().d > 5) {
       hint.textContent = "Length sets how many trading sessions of minute bars are generated. Ticks and quotes are generated only for the last 5 sessions, so earlier sessions are tested on bars alone. Longer lengths take longer to generate.";
       hint.hidden = false;
     }
     if (!p) { $("real-info").innerHTML = ""; return; }
-    const total = p.symbols.filter((s) => s !== p.benchmark).length;
     if (isFx()) {
-      const n = p.symbols.length, k = n - p.coverage.missing.length;
-      const tag = k && p.coverage.spread ? `<span class="tag-mute" title="${SPREAD_TIP}">Spread estimated</span>` : "";
-      $("real-info").innerHTML = k ? `<div class="status-line"><span class="st-dot ${k === n ? "Pass" : "Mute"}" aria-hidden="true"></span><span class="sub">${k} of ${n} imported</span>${tag}</div>` : "";
+      const on = new Set(picked().map((x) => x.symbol)), r = fxRange();
+      const tag = picked().some((x) => x.spread) ? `<span class="tag-mute" title="${SPREAD_TIP}">Spread estimated</span>` : "";
+      const held = document.activeElement && document.activeElement.dataset.fx;
+      $("real-info").innerHTML = !imported().length ? "" : statusCard(r.first ? "Pass" : "Mute", r.first ? `${dayShort(r.first)} – ${dayShort(r.last)}` : on.size ? "No shared days" : "No pair picked")
+        + `<div class="tk-grid">${imported().map((x) => `<label class="chk" title="${dayShort(x.first)} – ${dayShort(x.last)}"><input type="checkbox" role="switch" class="sw" data-fx="${x.symbol}"${on.has(x.symbol) ? " checked" : ""}>${x.symbol}</label>`).join("")}</div>${tag}`;
+      const back = held && $("real-info").querySelector(`[data-fx="${held}"]`);
+      if (back) back.focus({ preventScroll: true });
+      if (fxShort()) {
+        const n = fxSessions();
+        hint.innerHTML = `Only ${n < 260 ? plural(n, "day") : `${Math.floor(n / 260)}Y`} up to the End day. <button class="linkbtn" type="button">Get more</button>`; hint.hidden = false;
+      }
       return;
     }
     if (isIntraweek()) {
-      const days = dayRows.find((r) => r.day === $("day").value);
-      const have = days ? days.symbols : 0;
-      $("real-info").innerHTML = statusCard(have >= total && total ? "Pass" : "Mute", $("day").value ? `${Math.min(have, total)} of ${total} downloaded` : "No day downloaded");
+      const days = windowDays(), miss = missingDays();
+      $("real-info").innerHTML = !days.length ? "" : `<div class="tk-grid" role="list">${days.map((d) => {
+        const no = miss.includes(d), word = `${dayLong(d)}, ${no ? "not downloaded" : "downloaded"}`;
+        return `<div class="tk" role="listitem" data-state="${no ? "none" : "ok"}" title="${word}" aria-label="${word}"><span>${no ? "" : "✓ "}${dayNoYear(d)}</span></div>`; }).join("")}</div>`
+        + (miss.length ? `<button class="btn2" type="button" id="day-get">Download ${plural(miss.length, "day")}</button>` : "");
       return;
     }
     const c = p.coverage, v = barCoverage(p), need = stop().y;
     const short = v.have + 0.02 < need;
-    $("real-info").innerHTML = statusCard(short || v.k < v.n ? "Mute" : "Pass", `${v.k} of ${v.n} downloaded`)
+    const behind = c.last && c.symbols.some((s) => s.symbol === p.benchmark && s.stale);
+    $("real-info").innerHTML = statusCard(short || v.k < v.n ? "Mute" : behind ? "Watch" : "Pass", v.k && c.last ? `${v.k} of ${v.n} · to ${dayShort(c.last)}` : `${v.k} of ${v.n} downloaded`)
       + (!fiveMin() ? `<div class="sub">${v.n - 1} symbols, ${c.delisted} delisted. Missing bars are filled.</div>` : "");
     if (short && (fiveMin() || v.have)) {
       hint.innerHTML = `Only ${Math.floor(v.have) || "&lt;1"}Y of ${fiveMin() ? "minute " : ""}data downloaded. <button class="linkbtn" type="button">Get more</button>`; hint.hidden = false;
@@ -161,8 +190,8 @@
   async function loadDays() {
     if (isFx()) { dayRows = []; $("day-err").hidden = true; drawDays(); return; }
     const sel = $("day");
-    sel.innerHTML = `<option>Loading days...</option>`; sel.disabled = true; $("day-empty").hidden = true;
-    $("day-err").hidden = true; $("day-sub").textContent = "";
+    sel.innerHTML = `<option>Loading days...</option>`; sel.disabled = true;
+    $("day-err").hidden = true;
     try { dayRows = await api.get("/api/data/fine?asset=stocks"); }
     catch (e) { dayRows = []; sel.innerHTML = ""; $("day-err").hidden = false; genState(); return; }
     const need = StockData.tickers().length;
@@ -171,38 +200,36 @@
   }
   /* real forex: any day of the imported range, the newest unless the user picked one */
   function endDay() {
-    const el = $("end-day"), p = realPreset(), c = (p && p.coverage) || {};
+    const el = $("end-day"), c = fxRange();
     el.min = c.first || ""; el.max = c.last || ""; el.disabled = !c.first;
     if (!el.dataset.picked || !el.value || el.value < el.min || el.value > el.max) el.value = c.last || "";
   }
   function drawDays() {
     if (isFx()) {
       if (isReal()) endDay();
-      $("day-empty").hidden = true; $("day-sub").textContent = "";
       realInfo(); genState(); return;
     }
     const sel = $("day"), rows = dayRows;
     if (!$("day-err").hidden) return;
-    $("day-empty").hidden = true;
     if (!rows.length) {
       sel.innerHTML = `<option value="">No days downloaded</option>`; sel.disabled = true;
-      $("day-empty-txt").textContent = `Download ${isFx() ? "a day" : plural(sessions(), "day")} in Setup to build this.`; $("day-empty").hidden = false;
     } else {
       const keep = sel.value || nav.recall("market.day", null);
       sel.innerHTML = rows.map((r) => `<option value="${fmt.esc(r.day)}">${dayLong(r.day)}</option>`).join("");
       sel.disabled = false;
       if (keep && rows.some((r) => r.day === keep)) sel.value = keep;
     }
-    const miss = missingDays();
-    $("day-sub").textContent = miss.length ? `Missing: ${miss.map(dayNoYear).join(", ")}. Download them in Setup.` : "";
     realInfo(); genState();
   }
-  /* the sessions of an intraweek market that are not downloaded (the server's session calendar) */
-  function missingDays() {
+  /* the sessions of an intraweek market (the server's session calendar), and those not downloaded */
+  function windowDays() {
     if (isFx() || !isReal() || !isIntraweek() || !$("day").value) return [];
-    const have = new Set(dayRows.map((r) => r.day));
     const row = dayRows.find((r) => r.day === $("day").value);
-    return ((row && row.sessions) || []).slice(-sessions()).filter((d) => !have.has(d));
+    return ((row && row.sessions) || []).slice(-sessions());
+  }
+  function missingDays() {
+    const have = new Set(dayRows.map((r) => r.day));
+    return windowDays().filter((d) => !have.has(d));
   }
 
   const seedOk = () => /^\d+$/.test($("seed").value.trim()) && Number($("seed").value) <= Number.MAX_SAFE_INTEGER;
@@ -217,11 +244,13 @@
     else if ($("gen-err").textContent === bad) { $("gen-err").textContent = ""; $("gen-err").hidden = true; }
     if (real && isFx()) {
       const day = $("end-day");
-      if (!p || !p.coverage.first) why = "Download forex data first.";
+      if (!imported().length) why = "Download forex data first.";
+      else if (!fxRange().first) why = picked().length ? "These pairs share no days." : "Pick a pair.";
       else if (!day.value || !day.checkValidity()) why = "Pick a day inside the imported range.";
+      else if (fxShort()) why = "Download more data first.";
     } else if (real && isIntraweek()) {
       if (!$("day").value) why = "Download the missing days first.";
-      else if (missingDays().length) why = `Missing: ${missingDays().map(dayNoYear).join(", ")}. Download them in Setup.`;
+      else if (missingDays().length) why = "Download the missing days first.";
     } else if (real) {
       const v = p && barCoverage(p);
       if (!v || !v.have) why = "Download the data first.";
@@ -320,10 +349,10 @@
     const asked = nav.param("symbol");
     const prefer = asked && syms.includes(asked) ? asked : syms.includes("INDEX") ? "INDEX" : syms[0];
     $("sym").innerHTML = syms.map((s) => `<option${s === prefer ? " selected" : ""}>${s}</option>`).join("");
-    const sp = current.spec;
+    const sp = current.spec, name = current.name;
     $("mkt-sub").textContent = current.mode === "intraday"
-      ? `${sp.preset} · ${current.day ? dayShort(current.day) : `seed ${sp.seed}`} · ${sp.symbols} sym · ${current.hours ? `${current.hours}h` : plural(current.n_days || 1, "day")} · ${current.timeframe}`
-      : `${sp.preset} · seed ${sp.seed} · ${sp.symbols} sym · ${sp.years}y · ${current.timeframe}`;
+      ? `${name} · ${current.day ? dayShort(current.day) : `seed ${sp.seed}`} · ${sp.symbols} sym · ${current.hours ? `${current.hours}h` : plural(current.n_days || 1, "day")} · ${current.timeframe}`
+      : `${name} · seed ${sp.seed} · ${sp.symbols} sym · ${sp.years}y · ${current.timeframe}`;
     if (current.generator) $("mkt-sub").textContent += ` · generator ${current.generator}`;
     if (current.spread_estimated) $("mkt-sub").insertAdjacentHTML("beforeend", `<span class="tag-mute" title="${SPREAD_TIP}">Spread estimated</span>`);
     document.querySelectorAll("#saved [data-id]").forEach((a) => a.classList.toggle("active", a.dataset.id === id));
@@ -585,7 +614,7 @@
     if (fx) { if (t.d) body.days = t.d; else if (t.h) body.hours = t.h; }
     else if (t.d) body.days = t.d;
     else if (!real) body.options = shockOptions();
-    if (real && fx) body.day = $("end-day").value;
+    if (real && fx) { body.day = $("end-day").value; body.pairs = picked().map((x) => x.symbol); }
     else if (real && t.d) { body.day = $("day").value; nav.remember("market.day", body.day); }
     if (fiveMin()) body.bars = "5Min";
     const bar = $("gen-progress"), err = $("gen-err");
@@ -645,12 +674,12 @@
     seg_asset = seg($("seg-asset"), (v) => { if (v !== ST.asset) { ST.asset = v; onAsset(); } });
     seg_src = seg($("seg-src"), (v) => { ST.source = v; saveState(); panelState(); });
     $("five-min").addEventListener("change", (e) => { ST.bars = e.target.checked ? "5Min" : "1Day"; saveState(); panelState(); });
-    $("len").addEventListener("input", () => { drawSlider(false); realInfo(); drawDays(); genState(); });
+    $("len").addEventListener("input", panelState);          // another length can need other controls
     $("gen").addEventListener("click", generate);
     newSeed();
     $("seed").addEventListener("input", () => { seedTyped = true; genState(); });
     $("seed-new").addEventListener("click", () => { newSeed(); genState(); });
-    $("real-go").addEventListener("click", () => nav.go("setup"));
+    $("real-go").addEventListener("click", () => nav.go("setup", !isFx() && isIntraweek() ? { data: "ticks" } : null));
     ms = STM.multiSelect({
       root: $("saved"), rowSel: ".saved-row", selectable: (r) => !!r.dataset.id, scroller: document.querySelector(".side"),
       onOpen: (id, row) => { if (id) openMarket(id).catch((e) => toast(e.message, true)); },
@@ -660,12 +689,17 @@
     $("saved").setAttribute("role", "listbox"); $("saved").setAttribute("aria-multiselectable", "true"); $("saved").tabIndex = -1;
     $("export").addEventListener("click", () => exportMarkets(current ? [current.id] : []).catch(() => {}));
     $("sym").addEventListener("change", (e) => showSymbol(e.target.value));
-    $("day-go").addEventListener("click", () => nav.go("setup", { data: "ticks" }));
-    $("len-hint").addEventListener("click", (e) => { if (e.target.closest("button")) nav.go("setup", { data: "bars", years: stop().y }); });
+    $("real-info").addEventListener("click", (e) => { if (e.target.id === "day-get") nav.go("setup", { data: "ticks", days: missingDays().join(",") }); });
+    $("real-info").addEventListener("change", (e) => {
+      const on = new Set(picked().map((x) => x.symbol)), s = e.target.dataset.fx;
+      if (e.target.checked) on.add(s); else on.delete(s);
+      ST.pairs = [...on]; saveState(); drawDays();
+    });
+    $("len-hint").addEventListener("click", (e) => { if (e.target.closest("button")) nav.go("setup", isFx() ? null : { data: "bars", years: stop().y }); });
     $("day").addEventListener("change", () => { nav.remember("market.day", $("day").value); drawDays(); });
     $("day-retry").addEventListener("click", loadDays);
     $("rnd-shocks").addEventListener("change", () => { $("shock-list").hidden = !$("rnd-shocks").checked; });
-    $("end-day").addEventListener("change", () => { $("end-day").dataset.picked = "1"; genState(); });
+    $("end-day").addEventListener("change", () => { $("end-day").dataset.picked = "1"; drawDays(); });
     StockData.init(() => presets);
     loadingState();
     seg_asset.set(ST.asset); seg_src.set(ST.source);

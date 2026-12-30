@@ -469,6 +469,7 @@ html.maximized #titlebar b { display: none; }
 .tk button { flex: none; width: 16px; height: 100%; padding: 0; border: 0; background: none; color: var(--faint); font: inherit; font-size: 13px; cursor: pointer; }
 .tk button:hover { color: var(--text); } .tk button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
 .tk[data-state="ok"] > span { color: var(--positive); }
+.tk[data-state="check"] > span { color: var(--warning); }
 .tk[data-state="none"] { background: none; border: 1px dashed var(--border); color: var(--muted); }
 .tk[data-state="bad"] { border-color: var(--negative); color: var(--negative); }
 .tk[data-state="busy"] { color: var(--muted); }
@@ -484,12 +485,13 @@ html.maximized #titlebar b { display: none; }
 .fx-row button[data-state="none"] { background: none; border: 1px dashed var(--border); }
 .fx-row button[data-state="sel"] { background: var(--select-bg); border-color: var(--accent); color: var(--text); }
 .fx-row button[data-state="raw"] { background: none; border-color: var(--border); }
-.fx-row button[data-state="ok"] { color: var(--positive); }
+.fx-row button[data-state="ok"], .fx-row button[data-state="part"] { color: var(--positive); }
 .fx-row button[data-state="check"] { color: var(--warning); }
 .fx-row button[data-state="failed"] { color: var(--negative); }
 .fx-row button[data-state="future"] { background: none; cursor: default; }
 .fx-row button[data-state="busy"]::after { content: ""; display: block; margin: auto; width: 10px; height: 10px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .fx-row button[data-state="busy"]::after, .tk[data-state="busy"]::after { animation: none; } }
+#fx-ccy { gap: 2px; } #fx-ccy .zbtn { padding: 0; } #fx-ccy .has::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 3px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 .fx-fact { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
 .fx-strip { display: flex; align-items: flex-end; gap: 1px; height: 32px; }
 .fx-strip span { flex: 1; min-height: 1px; background: var(--accent); }
