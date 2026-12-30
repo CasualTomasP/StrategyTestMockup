@@ -18,9 +18,15 @@ MIN_IS = 1.0                     # in-sample %/y below this: no efficiency ratio
 WARM_YEARS = 1.5                 # bars before a tested window that only warm the indicators up
 
 
-def _window(lo: int, a: int, b: int, bpy: int) -> dict:
+def _window(lo: int, a: int, b: int, bpy: int, warm: int = 0) -> dict:
     """RunConfig fields to trade bars a..b, warmed up on the bars before them (as far as `lo` allows)."""
-    return {"start_bar": max(lo, a - int(WARM_YEARS * bpy)), "trade_from": a, "end_bar": b}
+    return {"start_bar": max(lo, a - max(int(WARM_YEARS * bpy), warm)), "trade_from": a, "end_bar": b}
+
+
+def _warm_up(si: SuiteInput, combos: list[dict], lo: int, end: int, bpy: int, label: str) -> int:
+    """Longest warm-up of these settings, in bars: a run over the first window reports it."""
+    res = run_grid(si, combos, config=_window(lo, lo, end, bpy), label=label)
+    return max((r.get("warmup") or 0 for r in res if r["ok"]), default=0)
 
 
 def _first_bar(si: SuiteInput) -> int:
@@ -65,8 +71,12 @@ def walk_forward(si: SuiteInput, *, train_years: float = 3.0, test_years: float 
                        f"Needs {train_years + test_years:g}+ years of data (market has {n / bpy:.1f})")
     cls = registry.get_class(si.strategy.split("+")[0], si.store)
     names, combos = build_grid(cls, None, si.params, max_combos)
+    warm = _warm_up(si, combos, lo, lo + train, bpy, "walk-forward warm-up")
+    if n - warm < train + test:
+        return not_run("walkforward", "Walk-forward", f"Needs {train_years + test_years:g}+ years of data after the "
+                       f"strategy's {warm}-bar warm-up (market has {n / bpy:.1f})")
     folds = []
-    start = lo
+    start = lo + warm
     while start + train + test <= lo + n:
         folds.append((start, start + train, start + train + test))
         start += test
@@ -75,7 +85,7 @@ def walk_forward(si: SuiteInput, *, train_years: float = 3.0, test_years: float 
     stopped = lambda why: not_run("walkforward", "Walk-forward", why, {"trials": ran})
     for i, (a, b, c) in enumerate(folds):
         if names:
-            res = run_grid(si, combos, config=_window(lo, a, b, bpy), label=f"walk-forward fold {i + 1}")
+            res = run_grid(si, combos, config=_window(lo, a, b, bpy, warm), label=f"walk-forward fold {i + 1}")
             ran += sum(r["ok"] for r in res)
             ok = [r for r in res if r["ok"] and r.get(metric) is not None]
             best = max(ok, key=lambda r: r[metric]) if ok else None
@@ -85,12 +95,12 @@ def walk_forward(si: SuiteInput, *, train_years: float = 3.0, test_years: float 
             is_ret = best["return_pct"] if best else 0.0
         else:
             params = si.params
-            r0 = run_grid(si, [params], config=_window(lo, a, b, bpy), label="walk-forward")[0]
+            r0 = run_grid(si, [params], config=_window(lo, a, b, bpy, warm), label="walk-forward")[0]
             if not r0["ok"]:
                 return stopped(r0["error"])
             ran += 1
             is_ret = r0.get("return_pct", 0.0)
-        oos = run_grid(si, [params], config=_window(lo, b, c, bpy), label=f"walk-forward test {i + 1}")[0]
+        oos = run_grid(si, [params], config=_window(lo, b, c, bpy, warm), label=f"walk-forward test {i + 1}")[0]
         if not oos["ok"]:
             return stopped(oos["error"])
         ran += 1
@@ -123,8 +133,13 @@ def period_split(si: SuiteInput, *, tolerance: float = 0.5) -> TestResult:
     q = n // 4
     if q < bpy // 2:
         return not_run("period_split", "Period split", "Needs 2+ years of data for 4 periods")
-    edges = [(lo + i * q, lo + ((i + 1) * q if i < 3 else n)) for i in range(4)]
-    res = [run_grid(si, [si.params], config=_window(lo, a, b, bpy), label=f"period {i + 1}")[0]
+    warm = _warm_up(si, [si.params], lo, lo + q, bpy, "period warm-up")
+    q = (n - warm) // 4
+    if q < bpy // 2:
+        return not_run("period_split", "Period split",
+                       f"Needs 2+ years of data for 4 periods after the strategy's {warm}-bar warm-up")
+    edges = [(lo + warm + i * q, lo + (warm + (i + 1) * q if i < 3 else n)) for i in range(4)]
+    res = [run_grid(si, [si.params], config=_window(lo, a, b, bpy, warm), label=f"period {i + 1}")[0]
            for i, (a, b) in enumerate(edges)]
     broken = next((r["error"] for r in res if not r["ok"]), None)
     if broken:

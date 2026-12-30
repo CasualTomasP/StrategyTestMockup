@@ -145,6 +145,7 @@ def run_job(job: Job) -> JobResult:
             "win_rate_pct": tm.get("percent_profitable"), "expectancy_r": tm.get("expectancy_r"),
             "fees": float(res.config.get("fees_paid", 0.0)), "years": eqm["years"],
             "fees_pct": float(res.config.get("fees_paid", 0.0)) / cfg.capital * 100.0, "days": eqm["days"],
+            "warmup": res.warmup,
         }
         out = JobResult(tag=job.tag, ok=True, metrics=m, days_per_year=res.days_per_year)
         if "trades" in job.keep and len(res.trades):

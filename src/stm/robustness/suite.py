@@ -34,7 +34,7 @@ TESTS = {
 }
 DEFAULT = ("multiverse", "null", "lookahead", "sweep", "pbo", "walkforward", "montecarlo", "costs", "benchmark",
            "stats", "risk_sweep")
-CRITICAL = ("null", "lookahead", "multiverse")      # one of these failing rejects on its own
+CRITICAL = ("null", "lookahead", "multiverse")      # one of these failing rejects on its own; "Robust" needs all to run
 
 
 def parse_tests(spec: str | None) -> list[str]:
@@ -57,6 +57,8 @@ def verdict(results: list[TestResult]) -> dict:
     watches = [r for r in results if r.status == WATCH]
     crit = [r for r in fails if r.key in CRITICAL]
     ran = len(results) - counts[NA]
+    done = {r.key for r in results if r.status != NA}
+    missing = [TESTS[k][0].lower() for k in CRITICAL if k not in done]
     if results and not ran:
         v, reason = "Inconclusive", "No test could run on this setup."
     elif crit:
@@ -73,6 +75,8 @@ def verdict(results: list[TestResult]) -> dict:
         if watches:
             bits.append("watch " + ", ".join(r.name.lower() for r in watches[:3]))
         reason = "Mostly holds up, but " + "; ".join(bits) + "."
+    elif missing:
+        v, reason = "Inconclusive", f"Robust also needs: {', '.join(missing)} (not run)."
     else:
         v = "Robust"
         reason = f"Passes {counts[PASS]} of {ran} tests" + (

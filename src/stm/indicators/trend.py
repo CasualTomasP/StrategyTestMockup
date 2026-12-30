@@ -150,13 +150,13 @@ def supertrend(high, low, close, n: int = 10, mult: float = 3.0) -> Supertrend:
     m = len(c)
     line, direction = nans(m), nans(m)
     upper = lower = np.nan
-    d = 1.0
+    d = -1.0
     for i in range(m):
         if np.isnan(a[i]):
             continue
         if np.isnan(upper):
             upper, lower = upper_basic[i], lower_basic[i]
-            d = 1.0 if c[i] >= mid[i] else -1.0
+            d = -1.0                      # TradingView starts down (pine_supertrend: na(atr[1]))
         else:
             prev_c = c[i - 1]
             upper = upper_basic[i] if (upper_basic[i] < upper or prev_c > upper) else upper
