@@ -62,22 +62,24 @@
         <button class="zbtn" type="button" data-hours="0.25" hidden>15m</button><button class="zbtn" type="button" data-hours="0.0833" hidden>5m</button>
         <button class="zbtn" type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
         <button class="zbtn" type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-        <button class="zbtn" type="button" id="ind-btn" style="margin-left:10px" aria-haspopup="dialog" aria-expanded="false">Indicators</button>
-        <input id="ind-on" type="checkbox" role="switch" class="sw" style="margin-left:4px" aria-label="Show indicators" checked>
+        <span class="sw-ctl"><input id="ind-on" type="checkbox" role="switch" class="sw" aria-label="Show indicators" checked>
+          <button class="zbtn" type="button" id="ind-btn" aria-haspopup="dialog" aria-expanded="false">Indicators</button></span>
+        <span class="sw-ctl" id="info-ctl" hidden><input id="info-on" type="checkbox" role="switch" class="sw" aria-controls="info">
+          <label class="zbtn" for="info-on">Chart info</label></span>
       </div>
     </div>
     <div id="chart" class="zoomable"><div class="empty">Generate a market.</div></div>
     <div id="chart-tip" class="chart-tip" hidden></div>
     <div id="chart-cross" class="chart-cross" hidden></div>
     <div style="display:flex;flex-direction:column;gap:4px"><div class="between" style="font-size:11px;color:var(--muted)"><span id="strip-lbl">Index regime</span><span id="zoom-info" title="Scroll to zoom, drag to move, double-click for everything"></span></div><div id="strip"></div></div>
-  </section>
-  <div class="grid2" id="facts" style="gap:14px">
-    <section class="card" id="checks-card"><div class="section-title">Realism checks</div>
+    <div id="info" class="info-pop" role="group" aria-label="Chart info" hidden>
+    <section id="checks-card"><div class="section-title">Realism checks</div>
       <div class="scroll-x"><table><thead><tr><th>Check</th><th>Value</th><th>Target</th><th>Status</th></tr></thead><tbody id="checks"></tbody></table></div></section>
-    <section class="card" id="regimes-card"><div class="section-title" id="regimes-title">Regimes</div>
+    <section id="regimes-card"><div class="section-title" id="regimes-title">Regimes</div>
       <div class="scroll-x"><table><thead><tr><th>Regime</th><th>Share</th><th>Episodes</th><th>Mean length</th></tr></thead><tbody id="regimes"></tbody></table></div>
       <div class="sub" id="character"></div></section>
-  </div>
+    </div>
+  </section>
 </main>
   </div>
 </div>

@@ -124,6 +124,7 @@
     $("shock-box").hidden = real || fx || week;
     $("strip-lbl").parentElement.parentElement.hidden = fx;
     $("regimes-card").hidden = fx;
+    drawInfo();
     if (fx && parseInt($("syms").value, 10) > 7) $("syms").value = 7;
     realInfo();
     drawDays();
@@ -459,6 +460,8 @@
     $("zoom-in").addEventListener("click", () => zoomAt(1, 0.5));
     $("zoom-out").addEventListener("click", () => zoomAt(1, 2));
     new ResizeObserver(() => { if (Z.geo && Z.size !== `${ch.clientWidth}x${ch.clientHeight}`) drawChart(); }).observe(ch);
+    $("info-on").checked = nav.recall("market.info", false);
+    $("info-on").addEventListener("change", (e) => { nav.remember("market.info", e.target.checked); drawInfo(); });
     STM.indicators.init({
       market: () => (current && Z.sym ? { id: current.id, symbol: Z.sym } : null),
       redraw: () => { if (Z.win) { const [s, e] = current_view(); loadWindow(s, e).catch((x) => toast(x.message, true)); } },
@@ -476,6 +479,18 @@
     const ch = keep ? await loadWindow(keep[0], keep[1]) : await loadWindow();
     renderChecks(sym);
     if (ch) renderRegimes(ch.summary || {});
+    drawInfo();
+  }
+
+  /* Chart info: the dot shows the worst realism check; real data has no checks, so it stays green */
+  function drawInfo() {
+    const none = !current || ($("checks-card").hidden && $("regimes-card").hidden);
+    const count = (st) => (none ? [] : (current.realism || {})[Z.sym] || []).filter((c) => c.status === st).length;
+    const bad = ["Fail", "Watch"].filter(count), sw = $("info-on");
+    ["Fail", "Watch"].forEach((st) => sw.classList.toggle(st, st === bad[0]));
+    $("info-ctl").hidden = none;
+    $("info-ctl").dataset.tip = `On / Off: realism checks and regimes.${bad.length ? ` Checks: ${bad.map((st) => `${count(st)} ${st}`).join(", ")}.` : ""}`;
+    $("info").hidden = none || !sw.checked;
   }
 
   function renderChecks(sym) {
