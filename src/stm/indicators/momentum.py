@@ -9,7 +9,7 @@ import numpy as np
 
 from stm.indicators._core import (
     as_f, check_len, ema, highest, lowest, nans, rma, rolling, rolling_sum, safe_div,
-    shift, sma, windows,
+    shift, sma, windows, wma,
 )
 
 
@@ -140,3 +140,127 @@ def ibs(high, low, close) -> np.ndarray:
     h, lo, c = as_f(high), as_f(low), as_f(close)
     out = safe_div(c - lo, h - lo)
     return np.where((h - lo) == 0, 0.5, out)
+
+
+def awesome(high, low, fast: int = 5, slow: int = 34) -> np.ndarray:
+    m = (as_f(high) + as_f(low)) / 2.0
+    return sma(m, fast) - sma(m, slow)
+
+
+def accelerator(high, low, fast: int = 5, slow: int = 34, signal: int = 5) -> np.ndarray:
+    ao = awesome(high, low, fast, slow)
+    return ao - sma(ao, signal)
+
+
+def cmo(x, n: int = 9) -> np.ndarray:
+    """Chande momentum oscillator."""
+    x = as_f(x)
+    d = x - shift(x)
+    up = rolling_sum(np.where(np.isnan(d), np.nan, np.maximum(d, 0.0)), n)
+    down = rolling_sum(np.where(np.isnan(d), np.nan, np.maximum(-d, 0.0)), n)
+    return 100.0 * safe_div(up - down, up + down)
+
+
+def ultimate(high, low, close, fast: int = 7, mid: int = 14, slow: int = 28) -> np.ndarray:
+    c = as_f(close)
+    floor, top = np.minimum(as_f(low), shift(c)), np.maximum(as_f(high), shift(c))
+    bp, rng = c - floor, top - floor
+    a, b, d = (safe_div(rolling_sum(bp, n), rolling_sum(rng, n)) for n in (fast, mid, slow))
+    return 100.0 * (4.0 * a + 2.0 * b + d) / 7.0
+
+
+class PPO(NamedTuple):
+    ppo: np.ndarray
+    signal: np.ndarray
+    hist: np.ndarray
+
+
+def ppo(x, fast: int = 12, slow: int = 26, signal: int = 9) -> PPO:
+    """Percentage price oscillator (MACD in % of the slow EMA)."""
+    if fast >= slow:
+        raise ValueError("fast must be < slow")
+    s = ema(x, slow)
+    line = 100.0 * safe_div(ema(x, fast) - s, s)
+    sig = ema(line, signal)
+    return PPO(line, sig, line - sig)
+
+
+def coppock(close, long: int = 14, short: int = 11, n: int = 10) -> np.ndarray:
+    return wma(roc(close, long) + roc(close, short), n)
+
+
+class KST(NamedTuple):
+    kst: np.ndarray
+    signal: np.ndarray
+
+
+def kst(close, r1: int = 10, r2: int = 15, r3: int = 20, r4: int = 30, s1: int = 10, s2: int = 10,
+        s3: int = 10, s4: int = 15, signal: int = 9) -> KST:
+    """Pring's Know Sure Thing."""
+    line = sum(k * sma(roc(close, r), s) for k, r, s in ((1, r1, s1), (2, r2, s2), (3, r3, s3), (4, r4, s4)))
+    return KST(line, sma(line, signal))
+
+
+class Fisher(NamedTuple):
+    fisher: np.ndarray
+    trigger: np.ndarray
+
+
+def fisher(high, low, n: int = 9) -> Fisher:
+    m = (as_f(high) + as_f(low)) / 2.0
+    hh, ll = highest(m, n), lowest(m, n)
+    out = nans(len(m))
+    v = f = 0.0
+    for i in range(len(m)):
+        span = hh[i] - ll[i]
+        if not span > 0:                          # warmup or a flat window: start again
+            v = f = 0.0
+            continue
+        v = 0.66 * ((m[i] - ll[i]) / span - 0.5) + 0.67 * v
+        v = 0.999 if v > 0.99 else -0.999 if v < -0.99 else v
+        f = 0.5 * np.log((1.0 + v) / (1.0 - v)) + 0.5 * f
+        out[i] = f
+    return Fisher(out, shift(out))
+
+
+class RVGI(NamedTuple):
+    rvgi: np.ndarray
+    signal: np.ndarray
+
+
+def _swma(x) -> np.ndarray:
+    return (x + 2.0 * shift(x, 1) + 2.0 * shift(x, 2) + shift(x, 3)) / 6.0
+
+
+def rvgi(open, high, low, close, n: int = 10) -> RVGI:
+    """Relative vigor index."""
+    line = safe_div(rolling_sum(_swma(as_f(close) - as_f(open)), n), rolling_sum(_swma(as_f(high) - as_f(low)), n))
+    return RVGI(line, _swma(line))
+
+
+class SMI(NamedTuple):
+    smi: np.ndarray
+    signal: np.ndarray
+
+
+def smi(high, low, close, k: int = 10, d: int = 3, e: int = 3) -> SMI:
+    """Stochastic momentum index."""
+    hh, ll = highest(high, k), lowest(low, k)
+    num = ema(ema(as_f(close) - (hh + ll) / 2.0, d), d)
+    line = 200.0 * safe_div(num, ema(ema(hh - ll, d), d))
+    return SMI(line, ema(line, e))
+
+
+def bop(open, high, low, close) -> np.ndarray:
+    """Balance of power."""
+    return safe_div(as_f(close) - as_f(open), as_f(high) - as_f(low))
+
+
+class ElderRay(NamedTuple):
+    bull: np.ndarray
+    bear: np.ndarray
+
+
+def elder_ray(high, low, close, n: int = 13) -> ElderRay:
+    e = ema(close, n)
+    return ElderRay(as_f(high) - e, as_f(low) - e)

@@ -319,8 +319,47 @@ textarea.fld { height: auto; padding: 8px 10px; resize: vertical; }
 
 /* zoomable market chart */
 .chart-card { position: relative; flex: 1 1 auto; }
-#chart { flex: 1; min-height: 214px; display: flex; }
-#chart > svg { height: 100%; }
+.main > .card.chart-card.paned { min-height: 100%; box-sizing: border-box; flex-shrink: 0; }   /* grows with its panes */
+#chart { flex: 1; min-height: 220px; display: flex; flex-direction: column; }
+#strip { padding-right: 56px; }                       /* the y-axis gutter: one x range with the plot */
+.pplot { position: relative; flex: 1 1 0; min-height: 200px; }
+.pplot > svg { position: absolute; left: 0; top: 0; }
+.cpane { position: relative; flex: none; height: 80px; box-sizing: border-box; border-top: 1px solid var(--border); }
+.cpane > svg { overflow: hidden; }
+.taxis { position: sticky; bottom: -16px; z-index: 6; flex: none; height: 20px; overflow: hidden; background: var(--surface); }
+.ax, .tl { position: absolute; font-size: 11px; line-height: 14px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.ax { transform: translateY(-50%); }
+.tl { top: 3px; transform: translateX(-50%); }
+.plegend, .plabel { position: absolute; left: 4px; top: 2px; font-size: 11px; line-height: 14px; pointer-events: none; }
+.plegend { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.plegend span.neg, .plabel span.neg { display: inline; }
+.plegend > span { display: flex; align-items: center; gap: 5px; }
+.plabel { white-space: nowrap; overflow: hidden; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* indicator popup: a panel inside the frame, so it scales with the design */
+.ind-scrim { position: absolute; inset: 0; z-index: 15; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .6); }
+.ind-pop { width: 1040px; max-height: 660px; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.ind-head { display: flex; align-items: center; gap: 12px; }
+.ind-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.ind-head .fld { width: 240px; height: 28px; font-size: 12px; background: var(--code); }
+.ind-head .zbtn { margin-left: auto; font-size: 14px; }
+.ind-body { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.ind-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.ind-cols h3 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ind-group + .ind-group { margin-top: 14px; }
+.ind-name { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 4px; border-radius: 4px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.ind-name:hover { background: var(--row); }
+.ind-name .sw::after { content: none; }   /* the row is the click area; the dot's own one added a scrollbar */
+.ind-fields { padding-left: 18px; }
+.ind-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 2px 0 4px; }
+.ind-line label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.ind-line .fld { width: 44px; height: 22px; padding: 0 4px; font-size: 12px; background: var(--code); }
+.ind-line .fld[aria-invalid="true"] { border-color: var(--negative); }
+.ind-line button { width: 20px; height: 20px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.ind-line button:hover { color: var(--text); }
+.ind-err { flex-basis: 100%; font-size: 11px; color: var(--negative); }
+.linkbtn:disabled { opacity: .45; cursor: default; }
 #equity { flex: 1; min-height: 110px; }
 .zbtn { height: 24px; min-width: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent;
   color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
@@ -331,7 +370,8 @@ textarea.fld { height: auto; padding: 8px 10px; resize: vertical; }
 .zoomable { cursor: crosshair; touch-action: none; user-select: none; }
 .zoomable.dragging { cursor: grabbing; }
 .chart-tip { position: absolute; z-index: 5; pointer-events: none; padding: 6px 8px; border-radius: 6px; font-size: 11px; line-height: 1.5;
-  background: var(--tip-bg); border: 1px solid var(--tip-border); color: var(--text); white-space: nowrap; }
+  background: var(--tip-bg); border: 1px solid var(--tip-border); color: var(--text); column-gap: 16px; }
+.chart-tip > div { break-inside: avoid; width: max-content; max-width: var(--col, 340px); }
 .chart-cross { position: absolute; z-index: 4; pointer-events: none; width: 1px; background: #52525b; }
 
 #real-info { overflow-wrap: anywhere; }

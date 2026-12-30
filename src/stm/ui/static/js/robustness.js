@@ -123,13 +123,46 @@
       : `Attempts: ${t.count} on this strategy, ${t.data} on this market data. Deflated Sharpe uses ${Math.max(t.count, t.data)}.`;
   }
 
-  /* one vault preset for the card and the button: a saved run disables the Preset box */
-  const vaultPreset = () => (isRun() || $("rp").value === "__all" ? "realistic" : $("rp").value);
+  /* one vault preset for the line, Edit and the button: a saved run disables the Preset box and brings its own */
+  const vaultPreset = () => (isRun() ? (setup || {}).vault_preset : $("rp").value === "__all" ? "realistic" : $("rp").value);
+
+  let vaultShown = null;            // the vault of that preset, as the server has it
+  let vaultJob = false;             // a vault job is running: no edit meanwhile
+  const editState = () => { $("vault-edit").disabled = vaultJob || !$("cancel").hidden; };
+
+  /* a vault job started before this page was opened, or elsewhere */
+  async function checkVaultJob() {
+    if (vaultJob) return;
+    const j = (await api.get("/api/jobs")).find((x) => x.kind === "vault" && (x.status === "running" || x.status === "queued"));
+    if (!j || vaultJob) return;
+    vaultJob = true; editState();
+    const url = `/api/jobs/${j.id}`;
+    follow({ url, events: `${url}/events` }).catch(() => {}).finally(() => { vaultJob = false; editState(); loadVault().catch(() => {}); });
+  }
+
+  function editVault() {
+    const preset = vaultPreset(), vv = vaultShown;
+    const num = (s) => (s !== "" && Number.isFinite(+s) ? +s : -1);      // the server names the field and its limit
+    STM.dialog({ title: `Edit vault · ${preset}`, confirmLabel: "Replace vault", danger: false,
+      fields: [{ name: "seeds", label: "Markets", value: String(vv.seeds) }, { name: "symbols", label: "Symbols", value: String(vv.symbols) },
+        { name: "years", label: "Years", value: String(vv.years) }],
+      onConfirm: async (c) => {
+        const f = c.values();
+        await api.put("/api/vault", { preset, seeds: num(f.seeds), symbols: num(f.symbols), years: num(f.years) });
+        $("vault-card").hidden = true;            // that result belongs to the old seeds
+        toast("Vault replaced");
+        await loadVault();
+      } });
+  }
 
   async function loadVault() {
     const v = await api.get("/api/vault");
     const preset = vaultPreset();
     const vv = v.vaults[preset];
+    vaultShown = vv;
+    $("vault-edit").hidden = !vv;
+    editState();
+    checkVaultJob().catch(() => {});
     const fam = $("rs").value, opened = (v.openings || {})[fam] || 0;
     $("vault-info").textContent = vv ? `Vault: ${vv.seeds} locked seeds · opened ${opened}×` : `No vault for ${preset} yet`;
     $("vault").textContent = vv ? "Final verdict on vault" : "Create vault (20 locked seeds)";
@@ -181,7 +214,7 @@
     $("v").className = "v " + v.verdict; $("v").textContent = v.verdict;
     $("reason").textContent = v.reason;
     const tested = s.meta.version, now = s.current_version;
-    const changed = !!tested && !!now && tested !== now, older = (s.format_version || 1) < 2;
+    const changed = !!tested && !!now && tested !== now, older = !!s.outdated;      // a fresh run has no flag
     if (changed || older) $("v").className = "v muted";
     multiverseCard(s);
     $("tested").textContent = changed ? `Outdated: tested v${tested}, strategy is now v${now}. Run tests again.`
@@ -196,6 +229,7 @@
     const adv = s.results.find((r) => r.key === "adversarial");
     const worst = adv && adv.details && adv.details.worst;
     $("adv-card").hidden = !(worst && worst.length);
+    if (worst) $("adv-ret").textContent = worst.some((w) => w.short) ? "Return" : "CAGR";   // under 60 days: plain return
     if (worst) $("adv").innerHTML = worst.map((w) => `<tr><td>${fmt.esc(w.preset)}</td><td class="num ${fmt.cls(w.cagr_pct)}">${fmt.upct(w.cagr_pct)}</td>
       <td class="num neg">${fmt.upct(w.max_dd_pct)}</td><td>${w.market_id ? `<a href="/market?market=${encodeURIComponent(w.market_id)}">Open in Market</a>` : `<span class="muted">Not run: ${fmt.esc(w.error || "")}</span>`}</td></tr>`).join("");
   }
@@ -209,6 +243,7 @@
     $("cancel").hidden = !on;
     $("cancel").disabled = false;
     $("vault").disabled = on;
+    editState();
     if (on) { $("prog").querySelector(".progress > div").style.width = "0"; $("prog-msg").textContent = "Starting..."; lastMsg = ""; }
   }
 
@@ -383,5 +418,6 @@
       drawBatch();
     });
     $("vault").addEventListener("click", () => vault().catch(() => {}));
+    $("vault-edit").addEventListener("click", editVault);
   });
 })();

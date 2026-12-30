@@ -62,8 +62,8 @@
         <button class="zbtn" type="button" data-hours="0.25" hidden>15m</button><button class="zbtn" type="button" data-hours="0.0833" hidden>5m</button>
         <button class="zbtn" type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
         <button class="zbtn" type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-        <label class="chk" style="margin-left:10px"><input id="show-ma" type="checkbox" role="switch" class="sw" checked>
-          <span class="line-sw" style="background:#60a5fa"></span><span id="ma-fast">MA</span> <span class="line-sw" style="background:#f472b6"></span><span id="ma-slow">MA</span></label>
+        <button class="zbtn" type="button" id="ind-btn" style="margin-left:10px" aria-haspopup="dialog" aria-expanded="false">Indicators</button>
+        <input id="ind-on" type="checkbox" role="switch" class="sw" style="margin-left:4px" aria-label="Show indicators" checked>
       </div>
     </div>
     <div id="chart" class="zoomable"><div class="empty">Generate a market.</div></div>
@@ -82,4 +82,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/stockdata.js"></script><script src="/static/js/market.js"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/stockdata.js"></script><script src="/static/js/indicators.js"></script><script src="/static/js/market.js"></script>{% endblock %}

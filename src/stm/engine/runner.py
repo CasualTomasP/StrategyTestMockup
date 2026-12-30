@@ -371,8 +371,14 @@ class Engine:
         market_at_open = not at_close and order.limit is None and order.trigger is None
         q = self._quote(order.symbol, t, order.side) if market_at_open else None
         h = self._half(order.symbol, t) if q is None else None
-        px = self.costs.price(raw * (1.0 + order.side * h) if h is not None else raw if q is None else q, order.side,
-                              liquidity=float(d.liq[t]), spread=q is None and h is None, quoted=q is not None)
+        base = raw * (1.0 + order.side * h) if h is not None else raw if q is None else q
+        how = dict(liquidity=float(d.liq[t]), spread=q is None and h is None, quoted=q is not None)
+        # a limit order fills at its limit or better: no slippage; a stop-limit slips, but never past the limit
+        limit_only = order.limit is not None and order.trigger is None
+        px = self.costs.price(base, order.side, slip=not limit_only, **how)
+        if order.limit is not None and order.trigger is not None:
+            worst = order.limit * (1.0 + order.side * h) if h is not None else order.limit
+            px = (min if order.side > 0 else max)(px, self.costs.price(worst, order.side, slip=False, **how))
         fee = self._fee(order.symbol, qty, px)       # shadow trades too: their exit pays
         if book is self.pf:
             self._add_price_cost(order.symbol, raw, px, order.side, qty)
@@ -702,9 +708,10 @@ class Engine:
         if stop is None:
             a = d.atr(self.profile.get("default_stop", "atr_n"))[max(t - 1, 0) if self._ib_now else t]
             stop = entry + self.profile.get("default_stop", "atr_mult") * a if math.isfinite(a) else None
-        rps = abs(stop - entry) if stop is not None else 0.0
+        uv = self._uv(sym, float(entry))          # the risk is in the quote currency
+        rps = abs(stop - entry) * uv if stop is not None else 0.0
         eq = self.pf.equity(self._prices(t))
-        qty = (eq * self.profile.get("risk_per_trade", "pct") / 100.0 / rps) if rps > 0 else eq * 0.1 / entry
+        qty = (eq * self.profile.get("risk_per_trade", "pct") / 100.0 / rps) if rps > 0 else eq * 0.1 / (entry * uv)
         qty = self.risk._round(qty)
         if qty <= 0:
             return
@@ -1042,7 +1049,7 @@ class Engine:
     def _result(self) -> RunResult:
         eq = pd.DataFrame(self.equity_rows,
                           columns=["timestamp", "equity", "cash", "gross", "net", "heat", "open_positions", "invested"])
-        peak = eq["equity"].cummax()
+        peak = eq["equity"].cummax().clip(lower=self.cfg.capital)      # a loss on the first bar is drawdown too
         eq["drawdown"] = eq["equity"] / peak - 1.0
         trade_cols = ["symbol", "side", "entry_time", "exit_time", "entry_price", "exit_price", "qty", "pnl",
                       "fees", "r", "mae_r", "mfe_r", "exit_reason", "tag", "bars_held", "true_regime",

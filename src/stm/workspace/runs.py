@@ -236,7 +236,12 @@ def setup(store: Store, run_id: str) -> dict:
             overrides[key] = rc[field]
     market_id = cfg.get("market_id") or ""
     forex = is_forex(store, market_id, rc.get("instrument"))
+    from stm.marketdata import build as mdbuild
+    vault_preset = spec.get("preset")               # a run on real data is judged by its class's synthetic vault
+    if not vault_preset or vault_preset in mdbuild.datasets()["presets"] or (spec.get("options") or {}).get("real"):
+        vault_preset = "fx_majors" if forex else "realistic"
     return {
+        "vault_preset": vault_preset,
         "run_id": run_id, "strategy": "+".join(parts), "base": "+".join(bases), "version": "+".join(versions),
         "params": params, "differs": differs,
         "profile": RiskProfile.from_dict(prof).label, "profile_rules": prof, "overrides": overrides,

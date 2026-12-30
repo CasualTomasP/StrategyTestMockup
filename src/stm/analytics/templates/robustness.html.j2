@@ -56,7 +56,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 {% set d = mv.details %}{% if d.typical is defined and d.typical is not none %}<div style="margin-bottom:8px">Worst {{ "%+.1f"|format(d.worst) }} % · Typical {{ "%+.1f"|format(d.typical) }} % · Best {{ "%+.1f"|format(d.best) }} %{% if not d.short %} a year{% endif %} · {{ (d.profitable_share * 100)|round|int }} % of {{ d.ok }} markets profitable</div>{% endif %}
 {% if d.failed %}<div class="Watch" style="margin-bottom:8px">{{ d.failed }} of {{ d.markets }} failed to run: {{ d.errors[0] }}</div>{% endif %}
 <div class="grid2"><table><thead><tr><th>Metric</th><th class="n">5 %</th><th class="n">50 %</th><th class="n">95 %</th></tr></thead>
-  {% for k, label in [("cagr_pct","CAGR %"),("max_dd_pct","Max DD %"),("sharpe","Sharpe"),("calmar","Calmar"),("trades","Trades")] %}
+  {% for k, label in ([("return_pct","Return %"),("max_dd_pct","Max DD %"),("trades","Trades")] if mv.details.short else [("cagr_pct","CAGR %"),("max_dd_pct","Max DD %"),("sharpe","Sharpe"),("calmar","Calmar"),("trades","Trades")]) %}
   {% set p = mv.details.percentiles[k] %}<tr><td>{{ label }}</td><td class="n">{{ p.p5|num(2) }}</td><td class="n">{{ p.p50|num(2) }}</td><td class="n">{{ p.p95|num(2) }}</td></tr>{% endfor %}
 </table><div>{{ charts.multiverse|safe }}</div></div></section>{% endif %}
 
@@ -97,19 +97,19 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 </div>
 
 {% set rs = by_key.get("risk_sweep") %}{% if rs and rs.details.rows %}
-<section class="card"><h2>Risk sweep</h2><table><thead><tr><th>Profile</th><th class="n">CAGR %</th><th class="n">Max DD %</th><th class="n">95th-pct DD % (this market)</th><th class="n">Calmar</th><th class="n">Trades</th></tr></thead>
+<section class="card"><h2>Risk sweep</h2><table><thead><tr><th>Profile</th><th class="n">{{ "Return %" if rs.details.rows|selectattr("short")|list else "CAGR %" }}</th><th class="n">Max DD %</th><th class="n">95th-pct DD % (this market)</th><th class="n">Calmar</th><th class="n">Trades</th></tr></thead>
   {% for x in rs.details.rows %}<tr{% if x.profile == rs.details.best %} style="background:rgba(74,222,128,.08)"{% endif %}><td>{{ x.profile }}{% if x.tested %} (tested){% endif %}{% if x.profile == rs.details.best %} ✓{% endif %}</td><td class="n">{{ x.cagr_pct|num(1) }}</td><td class="n">{{ x.max_dd_pct|num(1) }}</td><td class="n">{{ x.mc95_dd_pct|num(1) }}</td><td class="n">{{ x.calmar|num }}</td><td class="n">{{ x.trades }}</td></tr>{% endfor %}
 </table></section>{% endif %}
 
 {% set sc = by_key.get("scenarios") %}{% if sc and sc.details.rows %}
-<section class="card"><h2>Scenario matrix</h2><table><thead><tr><th>Preset</th><th class="n">CAGR %</th><th class="n">Max DD %</th></tr></thead>
+<section class="card"><h2>Scenario matrix</h2><table><thead><tr><th>Preset</th><th class="n">{{ "Return %" if sc.details.rows|selectattr("short")|list else "CAGR %" }}</th><th class="n">Max DD %</th></tr></thead>
   {% for x in sc.details.rows %}<tr><td>{{ x.preset }}</td><td class="n" style="background:{{ heat(x.cagr_pct, 10) }}">{{ x.cagr_pct|num(1) }}</td><td class="n">{{ x.max_dd_pct|num(1) }}</td></tr>{% endfor %}
 </table></section>{% endif %}
 
 {% set ad = by_key.get("adversarial") %}{% if ad and ad.details.worst %}
 <section class="card"><h2>Adversarial search · worst realistic markets ({{ ad.details.evaluated }} tried, {{ ad.details.rejected }} unrealistic rejected)</h2>
 {% if charts.adversarial %}{{ charts.adversarial|safe }}{% endif %}
-<table><thead><tr><th>Preset (open in Market)</th><th>Market id</th><th class="n">CAGR %</th><th class="n">Max DD %</th><th class="n">Calmar</th><th>What the adversary changed</th></tr></thead>
+<table><thead><tr><th>Preset (open in Market)</th><th>Market id</th><th class="n">{{ "Return %" if ad.details.worst|selectattr("short")|list else "CAGR %" }}</th><th class="n">Max DD %</th><th class="n">Calmar</th><th>What the adversary changed</th></tr></thead>
   {% for w in ad.details.worst %}<tr><td>{{ w.preset }}</td><td class="muted">{{ w.market_id or w.error }}</td><td class="n">{{ w.cagr_pct|num(1) }}</td><td class="n">{{ w.max_dd_pct|num(1) }}</td><td class="n">{{ w.calmar|num }}</td><td class="muted">{% if w.knobs %}{% for k, v in w.knobs.items() %}{{ k }} {{ v|num(2) }}{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}
 </table></section>{% endif %}
 

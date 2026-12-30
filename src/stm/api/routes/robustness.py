@@ -35,9 +35,16 @@ class RobustIn(BaseModel):
 
 class VaultInit(BaseModel):
     preset: str = "realistic"
-    seeds: int = 20
-    symbols: int = 10
-    years: float = 10
+    seeds: float = 20                      # checked by the vault: its messages name the field and the limit
+    symbols: float | None = None           # None: today's size for the preset
+    years: float | None = None
+
+
+class VaultEdit(BaseModel):
+    preset: str
+    seeds: float
+    symbols: float
+    years: float
 
 
 class VaultEval(RobustIn):
@@ -184,6 +191,7 @@ _RB_ID = re.compile(r"rb-[0-9]+")          # part of a path
 def detail(rb_id: str, s: AppState = Depends(state)):
     import json
 
+    from stm.workspace.runlog import FORMULAS
     from stm.workspace.runs import current_version
 
     f = s.store.db_dir / "robustness" / rb_id / "summary.json"
@@ -191,6 +199,7 @@ def detail(rb_id: str, s: AppState = Depends(state)):
         raise HTTPException(404, f"robustness run {rb_id} not found")
     out = json.loads(f.read_text(encoding="utf-8"))
     out["current_version"] = current_version(s.store, out["meta"]["strategy"])
+    out["outdated"] = out.get("format_version", 1) < int(FORMULAS)     # older formulas
     return out
 
 
@@ -221,10 +230,22 @@ def vault_init(body: VaultInit, s: AppState = Depends(state)):
     return st
 
 
+@router.put("/vault")
+@guard
+def vault_edit(body: VaultEdit, s: AppState = Depends(state)):
+    from stm.robustness import vault
+    if any(j.kind == "vault" and j.active for j in s.jobs.list()):
+        raise ValueError("a vault job is running; wait or cancel it")
+    st = vault.edit(s.store, body.preset, body.seeds, body.symbols, body.years)
+    st.pop("log", None)
+    s.store.log_activity(f"Vault for {body.preset} replaced with new seeds", source="user")
+    return st
+
+
 @router.post("/vault/evaluate")
 @guard
 def vault_eval(body: VaultEval, s: AppState = Depends(state)):
-    from stm.robustness import multiverse, vault
+    from stm.robustness import vault
     from stm.robustness.common import record_trials
 
     strategy, market = _job_target(s, body)
@@ -244,11 +265,11 @@ def vault_eval(body: VaultEval, s: AppState = Depends(state)):
         if refused:                               # before the comparison: nothing runs, nothing is counted
             return clean({"development": None, "vault": refused.to_dict()})
         try:
-            dev = multiverse.multiverse(si, preset=body.preset)
+            dev = vault.comparison(si, body.preset)
         finally:                                  # cancelled: the finished backtests were still attempts
             if si.ran[0]:
                 record_trials(s.store, strategy, si.ran[0], "robustness", "vault comparison")
-        med = ((dev.details.get("percentiles") or {}).get("cagr_pct") or {}).get("p50")
+        med = None if dev.status == "N/A" else dev.details.get("typical")
         ctx.check()
         # from here the opening counts even when cancelled: the UI reads this message to say so
         ctx.progress(0.5, f"holdout vault · 0 of {vault.status(s.store)['vaults'][body.preset]['seeds']}")

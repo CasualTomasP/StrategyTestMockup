@@ -10,7 +10,8 @@ Fill rules (no lookahead):
 - protective stop and target inside one bar: the stop is assumed first
   (pessimistic); a gap through the stop fills at the open (gap fills on).
 Costs: half the spread + slippage move each fill against you; commission is
-charged on every fill. Target (limit) exits pay the spread but no slippage.
+charged on every fill. Limit entries and target (limit) exits pay the spread
+but no slippage.
 A stored quote replaces the spread; only forex fills at a quote also slip.
 """
 

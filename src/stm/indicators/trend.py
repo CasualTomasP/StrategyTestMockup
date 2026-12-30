@@ -9,7 +9,7 @@ import numpy as np
 
 from stm.indicators._core import (
     as_f, bars_since_extreme, check_len, ema, highest, linreg, lowest, nans, rma,
-    safe_div, shift, sma, wma,
+    rolling_sum, safe_div, shift, sma, windows, wma,
 )
 from stm.indicators.volatility import atr, true_range
 
@@ -204,3 +204,88 @@ def aroon(high, low, n: int = 25) -> Aroon:
 def linreg_slope(x, n: int) -> np.ndarray:
     """Slope per bar of the rolling OLS line over n bars."""
     return linreg(x, n)[1]
+
+
+def dema(x, n: int = 9) -> np.ndarray:
+    e1 = ema(x, n)
+    return 2.0 * e1 - ema(e1, n)
+
+
+def tema(x, n: int = 9) -> np.ndarray:
+    e1 = ema(x, n)
+    e2 = ema(e1, n)
+    return 3.0 * (e1 - e2) + ema(e2, n)
+
+
+def lsma(x, n: int = 25) -> np.ndarray:
+    """Least squares MA: the end point of the rolling regression line."""
+    return linreg(x, n)[0]
+
+
+def alma(x, n: int = 9, offset: float = 0.85, sigma: float = 6.0) -> np.ndarray:
+    """Arnaud Legoux MA (Gaussian weights, peak at offset * (n - 1), oldest bar first)."""
+    x = as_f(x)
+    n = check_len(n)
+    out = nans(len(x))
+    if len(x) < n:
+        return out
+    i = np.arange(n, dtype=float)
+    w = np.exp(-((i - offset * (n - 1)) ** 2) / (2.0 * (n / sigma) ** 2))
+    out[n - 1:] = windows(x, n) @ (w / w.sum())
+    return out
+
+
+def mcginley(x, n: int = 14) -> np.ndarray:
+    x = as_f(x)
+    out = ema(x, n)                             # the seed; later bars are overwritten
+    start = np.flatnonzero(~np.isnan(out))
+    if not len(start):
+        return out
+    md = out[start[0]]
+    for i in range(start[0] + 1, len(x)):
+        v = x[i]
+        if v == v:
+            md += (v - md) / (n * (v / md) ** 4)
+        out[i] = md
+    return out
+
+
+class Alligator(NamedTuple):
+    jaw: np.ndarray
+    teeth: np.ndarray
+    lips: np.ndarray
+
+
+def alligator(high, low, jaw: int = 13, jaw_shift: int = 8, teeth: int = 8, teeth_shift: int = 5,
+              lips: int = 5, lips_shift: int = 3) -> Alligator:
+    """Williams Alligator: smoothed hl2, plotted forward (the value at bar t was computed `shift` bars ago)."""
+    m = (as_f(high) + as_f(low)) / 2.0
+    return Alligator(shift(rma(m, jaw), jaw_shift), shift(rma(m, teeth), teeth_shift), shift(rma(m, lips), lips_shift))
+
+
+class Vortex(NamedTuple):
+    plus: np.ndarray
+    minus: np.ndarray
+
+
+def vortex(high, low, close, n: int = 14) -> Vortex:
+    h, lo = as_f(high), as_f(low)
+    tr = rolling_sum(true_range(high, low, close), n)
+    return Vortex(safe_div(rolling_sum(np.abs(h - shift(lo)), n), tr), safe_div(rolling_sum(np.abs(lo - shift(h)), n), tr))
+
+
+def trix(close, n: int = 18) -> np.ndarray:
+    e = ema(ema(ema(np.log(as_f(close)), n), n), n)
+    return 10000.0 * (e - shift(e))
+
+
+def mass_index(high, low, n: int = 10) -> np.ndarray:
+    e1 = ema(as_f(high) - as_f(low), 9)
+    return rolling_sum(safe_div(e1, ema(e1, 9)), n)
+
+
+def dpo(close, n: int = 21) -> np.ndarray:
+    """Detrended price (not centred: the centred form looks ahead)."""
+    c = as_f(close)
+    n = check_len(n)
+    return c - shift(sma(c, n), n // 2 + 1)

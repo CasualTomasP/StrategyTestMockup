@@ -52,6 +52,7 @@ class SuiteInput:
     ran: list = field(default_factory=lambda: [0])   # backtests finished so far (shared by copies)
     dev_ran: list = field(default_factory=lambda: [0])   # those of them on the development market
     variants: list | None = None    # daily returns of the sweep's variants (for PBO; never saved)
+    note: str = ""                  # appended to result lines when the test markets differ from the tested setup
 
     def __post_init__(self):
         if self.profile is not None and not self.config.get("instrument"):
@@ -91,18 +92,33 @@ class SuiteInput:
         d.update(over)
         return d
 
+    def is_forex(self) -> bool:
+        from stm.generator.scenarios import is_fx
+
+        return self.config.get("instrument") == "fx" or is_fx(self.spec.get("preset", "realistic"), self.store)
+
     def fit_intraday(self) -> None:
-        """An intraday strategy does nothing on daily bars: test it on 5-minute markets of 63 sessions instead."""
+        """Test markets the setup can really run on. An intraday strategy does nothing on daily bars: 5-minute
+        markets (forex 1Min) of 63 sessions. Forex has no daily markets: 1-hour bars, at most a year."""
+        from stm.generator.candles import FX_MAJORS
+        from stm.generator.scenarios import is_fx
         from stm.strategies import registry
 
-        if self.spec.get("timeframe", "1Day") != "1Day" or not all(
-                registry.get_class(p, self.store).needs_intraday for p in self.strategy.split("+")):
+        if self.spec.get("timeframe", "1Day") != "1Day":
             return
-        from stm.generator.scenarios import is_fx
-        if is_fx(self.spec.get("preset", "realistic"), self.store):
-            self.spec["timeframe"] = "1Min"
+        fx = is_fx(self.spec.get("preset", "realistic"), self.store)
+        intraday = all(registry.get_class(p, self.store).needs_intraday for p in self.strategy.split("+"))
+        if not (intraday or fx):
+            return
+        if fx:
+            self.spec["symbols"] = min(int(self.spec.get("symbols", len(FX_MAJORS))), len(FX_MAJORS))
+        if intraday:
+            self.spec["timeframe"], self.spec["years"] = "1Min" if fx else "5Min", 63 / 252
         else:
-            self.spec["timeframe"] = "5Min"
-        self.spec["years"] = 63 / 252
+            self.spec["timeframe"] = "1Hour"
+            self.spec["years"] = min(float(self.spec.get("years", 1.0)), 1.0)
+            self.note = f" · test markets: 1Hour bars, {self.spec['years']:.2g} y"
+            if "market_id" in self.dev_market:          # the saved market itself stays the development market
+                return
         self.dev_market = {**self.spec, "seed": self.dev_market.get("seed", 42)}
         self.dev_config, self.base, self.multi = {}, None, None

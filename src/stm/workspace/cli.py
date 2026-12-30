@@ -1483,9 +1483,10 @@ app.add_typer(vault_app, name="vault")
 
 @vault_app.command("init")
 def vault_init(preset: str = typer.Option("realistic"), seeds: int = typer.Option(20),
-               symbols: int = typer.Option(10), years: float = typer.Option(10),
+               symbols: Optional[int] = typer.Option(None, help="Default 10 (forex: 7)."),
+               years: Optional[float] = typer.Option(None, help="Default 10 (forex: 1)."),
                home: Optional[Path] = HomeOpt) -> None:
-    """Lock a set of random market seeds for a preset (once; they can't be replaced)."""
+    """Lock a set of random market seeds for a preset (change it later with `stm vault edit`)."""
     from stm.robustness import vault
 
     try:
@@ -1495,6 +1496,21 @@ def vault_init(preset: str = typer.Option("realistic"), seeds: int = typer.Optio
     v = st["vaults"][preset]
     typer.echo(f"vault for {preset}: {v['seeds']} locked seeds ({v['symbols']} symbols, {v['years']:g} y). "
                "Seeds are not shown; open the vault only for a final verdict.")
+
+
+@vault_app.command("edit")
+def vault_edit(preset: str = typer.Option("realistic"), seeds: Optional[int] = typer.Option(None, help="Markets."),
+               symbols: Optional[int] = typer.Option(None), years: Optional[float] = typer.Option(None),
+               home: Optional[Path] = HomeOpt) -> None:
+    """Replace a vault: new size and new secret seeds; the opened count stays. Omitted values are kept."""
+    from stm.robustness import vault
+
+    try:
+        st = vault.edit(_store(home), preset, seeds, symbols, years)
+    except ValueError as exc:
+        _fail(str(exc))
+    v = st["vaults"][preset]
+    typer.echo(f"vault for {preset} replaced: {v['seeds']} new locked seeds ({v['symbols']} symbols, {v['years']:g} y).")
 
 
 @vault_app.command("status")
@@ -1517,7 +1533,7 @@ def vault_evaluate(strategy: str = typer.Argument(...), param: list[str] = typer
                    confirm: bool = typer.Option(False, "--yes", help="Confirm opening the vault (it is recorded)."),
                    workers: Optional[int] = typer.Option(None, "--workers"), home: Optional[Path] = HomeOpt) -> None:
     """Final verdict on the locked seeds. Every opening is recorded and counted as an attempt."""
-    from stm.robustness import multiverse, vault
+    from stm.robustness import vault
 
     store = _store(home)
     n_prev = vault.openings(store, strategy)
@@ -1530,10 +1546,13 @@ def vault_evaluate(strategy: str = typer.Argument(...), param: list[str] = typer
         typer.secho(f"{refused.status}: {refused.result}", fg=_STATUS_COL.get(refused.status))
         return
     typer.echo("development multiverse (for comparison) ...")
-    dev = multiverse.multiverse(si)
     from stm.robustness.common import record_trials
-    record_trials(store, strategy, dev.details.get("markets", 0), "robustness", "vault comparison multiverse")
-    dev_med = (dev.details.get("percentiles") or {}).get("cagr_pct", {}).get("p50")
+    try:
+        dev = vault.comparison(si, preset)
+    finally:                              # Ctrl+C: the finished backtests were still attempts
+        if si.ran[0]:
+            record_trials(store, strategy, si.ran[0], "robustness", "vault comparison")
+    dev_med = None if dev.status == "N/A" else dev.details.get("typical")
     typer.echo(f"  {dev.result}")
     typer.echo("opening the vault ...")
     r = vault.evaluate(si, preset=preset, dev_median_cagr=dev_med)
@@ -1558,7 +1577,8 @@ def adversarial_cmd(strategy: str = typer.Argument(...), param: list[str] = type
     record_trials(si.store, strategy, r.details.get("evaluated", 0) + r.details.get("rejected", 0), "adversarial")
     typer.secho(f"{r.status}: {r.result}", fg=_STATUS_COL.get(r.status))
     for w in r.details.get("worst", []):
-        typer.echo(f"  {w['preset']:<28} CAGR {w.get('cagr_pct') or 0:+6.1f} %  max DD {w.get('max_dd_pct') or 0:6.1f} %  "
+        what = "return" if w.get("short") else "CAGR"          # under 60 days: the plain return
+        typer.echo(f"  {w['preset']:<28} {what} {w.get('cagr_pct') or 0:+6.1f} %  max DD {w.get('max_dd_pct') or 0:6.1f} %  "
                    f"{w.get('market_id', w.get('error', ''))}")
 
 

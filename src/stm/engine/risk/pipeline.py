@@ -372,13 +372,12 @@ class RiskEngine:
             k = p.rules["kelly"]
             if len(req_r := _finite(self._closed_r)) >= k["min_trades"]:
                 r = np.asarray(req_r)
-                wins, losses = r[r > 0], r[r <= 0]
-                if len(wins) == 0 or len(losses) == 0 or losses.mean() == 0:
+                wins, losses = r[r > 0], r[r < 0]             # break-even trades decide nothing
+                if len(wins) == 0 or len(losses) == 0:
                     f = 0.0 if len(wins) == 0 else k["cap_pct"] / 100.0
-                else:
-                    pw = len(wins) / len(r)
-                    b = wins.mean() / abs(losses.mean())
-                    f = pw - (1 - pw) / b
+                else:                                          # f* = p / a - q / b, a / b: average loss / win in R
+                    p_win = len(wins) / (len(wins) + len(losses))
+                    f = p_win / abs(losses.mean()) - (1 - p_win) / wins.mean()
                 if f <= 0:
                     return None, method, f"Kelly fraction {f:.3f} ≤ 0 (no edge in {len(r)} trades)"
                 risk_pct = min(k["fraction"] * f * 100.0, k["cap_pct"])

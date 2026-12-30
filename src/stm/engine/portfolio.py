@@ -165,7 +165,8 @@ class Portfolio:
         if trail is not None:
             pos.trail = trail
         if pos.stop is not None:
-            pos.risk_per_share = abs(pos.entry_price - pos.stop)
+            # a stop past the average price locks in profit: no new risk, the first one stays (the max below)
+            pos.risk_per_share = max(0.0, (pos.entry_price - pos.stop) * pos.direction)
             pos.initial_risk = max(pos.initial_risk, pos.risk_per_share * abs(pos.qty) * pos.uv(price))
         return pos
 
@@ -184,7 +185,7 @@ class Portfolio:
         entry_fee_share = pos.fees * fraction
         pnl = (price - pos.entry_price) * qty * k - fee - entry_fee_share
         risk = pos.initial_risk * fraction
-        rps = pos.risk_per_share
+        rps = risk / (abs(qty) * k)              # per share, the same risk as R (an add moves the stop, not R)
         trade = Trade(
             symbol=symbol, side="long" if qty > 0 else "short",
             entry_time=pos.entry_time, exit_time=time,

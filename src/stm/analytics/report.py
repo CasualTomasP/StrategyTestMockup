@@ -57,7 +57,7 @@ def _charts(result, market, summary) -> dict:
     else:
         out["true_strip"] = ""
     out["equity"] = svg.line_chart(series, baseline=capital, label="Equity vs buy and hold", height_px=240)
-    out["drawdown"] = svg.area_chart(drawdown_series(eq["equity"].to_numpy(float)) * 100.0, label="Underwater")
+    out["drawdown"] = svg.area_chart(drawdown_series(np.r_[capital, eq["equity"].to_numpy(float)])[1:] * 100.0, label="Underwater")
     exposure = (eq["gross"] / eq["equity"]).replace([np.inf, -np.inf], np.nan).to_numpy(float) * 100.0
     out["exposure"] = svg.line_chart([{"y": exposure, "color": "#a78bfa", "width": 1.5}], h=120, height_px=110,
                                      label="Exposure % of equity", y_fmt="{:.0f} %")

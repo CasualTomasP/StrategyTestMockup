@@ -6,23 +6,6 @@ import numpy as np
 import pandas as pd
 
 
-def candles(df: pd.DataFrame, points: int = 100) -> list[dict]:
-    """OHLC aggregated into at most `points` buckets."""
-    n = len(df)
-    if n == 0:
-        return []
-    edges = np.linspace(0, n, min(points, n) + 1).astype(int)
-    o, h, l, c = (df[k].to_numpy(float) for k in ("open", "high", "low", "close"))
-    ts = pd.DatetimeIndex(df["timestamp"])
-    out = []
-    for a, b in zip(edges[:-1], edges[1:]):
-        if b <= a:
-            continue
-        out.append({"t": ts[a].strftime("%Y-%m-%d"), "o": float(o[a]), "h": float(h[a:b].max()),
-                    "l": float(l[a:b].min()), "c": float(c[b - 1])})
-    return out
-
-
 # --- zoomable market chart ----------------------------------------------------------------------------
 
 CHART_MAX_CANDLES = 160
@@ -37,31 +20,105 @@ _SESSION_OPEN = pd.Timedelta(hours=9, minutes=30)
 
 
 class ChartSeries:
-    """One symbol prepared for windowed charts: OHLC, true regime, fast / slow MA (scaled to the history)."""
+    """One symbol prepared for windowed charts: OHLC(V), true regime and the values of chosen indicators."""
 
-    def __init__(self, bars: pd.DataFrame, regimes: pd.DataFrame | None, timeframe: str = "1Day", open_min: int = 570):
+    def __init__(self, bars: pd.DataFrame, regimes: pd.DataFrame | None, timeframe: str = "1Day", open_min: int = 570,
+                 *, index_close: np.ndarray | None = None, bars_per_year: float = 252.0):
         from stm.generator import labels as mlabels
 
         self.ts = pd.DatetimeIndex(bars["timestamp"])
         self.open = pd.Timedelta(minutes=open_min)         # session open in market time (forex: 00:00)
         self.o, self.h, self.l, self.c = (bars[k].to_numpy(float) for k in ("open", "high", "low", "close"))
+        self.v = bars["volume"].to_numpy(float) if "volume" in bars else np.full(len(bars), np.nan)
         self.n = len(bars)
         self.timeframe = timeframe if timeframe in _NATIVE_MIN else "1Day"
-        self.codes, dc = mlabels.daily_closes(self.ts, self.c)
+        self.codes, _ = mlabels.daily_closes(self.ts, self.c)
         self.days = int(self.codes[-1]) + 1 if self.n else 0
         self.bars_per_day = self.n / max(self.days, 1)
-        sr = mlabels.scaled_rules(self.days)
-        if sr:      # daily closes, the same pair the regime labeller uses
-            s, fast, slow, unit, idx = pd.Series(dc), sr.fast_ma, sr.slow_ma, "d", self.codes
-        else:       # too short for days: native bars
-            slow = max(4, self.n // 4)
-            s, fast, unit, idx = pd.Series(self.c), max(2, slow // 4), "bars", slice(None)
-        self.ma = {k: s.rolling(w).mean().to_numpy()[idx] for k, w in (("ma_fast", fast), ("ma_slow", slow))}
-        self.ma_info = {"fast": fast, "slow": slow, "unit": unit}
+        self.index_close, self.bars_per_year = index_close, bars_per_year
+        self._values: dict[tuple, object] = {}
         if regimes is not None and "regime" in regimes:
             self.lab = regimes["regime"].astype(str).to_numpy()
         else:
             self.lab = None
+
+    def has(self) -> dict:
+        """What this series can feed: `volume` on every bar, `intraday` bars, an `index` to compare with."""
+        return {"volume": bool(self.n and np.isfinite(self.v).all()), "intraday": self.timeframe in _INTRADAY,
+                "index": self.index_close is not None}
+
+    def _sessions(self, name: str) -> np.ndarray:
+        """Session id per bar. Pivots follow TradingView's Auto period: day up to 15 min, week above, month on days."""
+        ts = self.ts
+        if name == "pivots" and self.timeframe == "1Day":
+            return np.asarray(ts.year * 12 + ts.month)
+        if name == "pivots" and self.timeframe in ("30Min", "1Hour"):
+            return np.asarray((ts.normalize() - pd.to_timedelta(ts.day_of_week, unit="D")).asi8)
+        return self.codes
+
+    def values(self, entry, params: dict) -> list[np.ndarray]:
+        """One full-history array per line of the chart entry (no look-ahead, the same at every zoom)."""
+        key = (entry.id, *sorted(params.items()))
+        hit = self._values.get(key)
+        if hit is None:
+            hit = self._compute(entry, params)
+            if len(self._values) >= 64:
+                self._values.pop(next(iter(self._values)))
+            self._values[key] = hit
+        return hit
+
+    def _compute(self, entry, params: dict) -> list[np.ndarray]:
+        from stm import indicators
+
+        if entry.id == "pivot_hl":
+            left, right = params["left"], params["right"]
+            return [indicators.levels.pivot_high(self.h, left, right), indicators.levels.pivot_low(self.l, left, right)]
+        info = indicators.get(entry.indicator)
+        series = {"open": self.o, "high": self.h, "low": self.l, "close": self.c, "volume": self.v, "x": self.c,
+                  "asset_close": self.c, "a_close": self.c, "market_close": self.index_close,
+                  "b_close": self.index_close}
+        kw = info.bind((), dict(params), session=self._sessions(info.name), periods_per_year=self.bars_per_year)
+        out = info.func(*(series[i] for i in info.inputs), **kw)
+        if isinstance(out, dict):                                   # fibonacci: ratio -> level
+            parts = {str(k): v for k, v in out.items()}
+        elif isinstance(out, tuple):
+            parts = dict(zip(out._fields, out))
+        else:
+            parts = {"value": out}
+        res = [np.asarray(parts[line.key], dtype=float) * entry.scale for line in entry.lines]
+        if entry.id == "ttm_squeeze":                               # dots on the zero line while the squeeze is on
+            res[1] = np.where(res[1] == 1.0, 0.0, np.nan)
+        return res
+
+    def indicator_rows(self, items: list[dict], a: np.ndarray, b: np.ndarray) -> list[dict]:
+        """The chosen indicators of this series, each line sampled at the last bar of the candles [a, b)."""
+        from stm.analytics import chartcat
+
+        have = self.has()
+        out = []
+        for i, item in enumerate(items):
+            entry = chartcat.BY_ID[item["id"]]
+            if not chartcat.available(entry, **have):
+                continue
+            row = {"item": i, "id": entry.id, "label": chartcat.label(entry, item["params"]), "name": entry.name,
+                   "pane": "price" if entry.price else "own", "guides": list(entry.guides), "fill": list(entry.fill),
+                   "lines": [], "error": None}
+            try:
+                values = self.values(entry, item["params"])
+            except Exception as exc:           # a length the data can't serve: show the reason, keep the chart
+                row["error"] = " ".join(str(exc).split())[:200] or type(exc).__name__
+                values = []
+            for line, color, v in zip(entry.lines, item["colors"], values):
+                if entry.sparse:               # last event inside the candle
+                    seen = np.maximum.accumulate(np.where(np.isfinite(v), np.arange(len(v)), -1))
+                    at = seen[b - 1]
+                    picked = np.where(at >= a, v[np.maximum(at, 0)], np.nan)
+                else:
+                    picked = v[b - 1]
+                row["lines"].append({"key": line.key, "name": line.name, "style": line.style, "color": color,
+                                     "values": [float(x) if np.isfinite(x) else None for x in picked]})
+            out.append(row)
+        return out
 
     def sizes(self) -> list[str]:
         """Candle sizes this series can show: not finer than its bars, intraday ones whole multiples of them."""
@@ -101,10 +158,10 @@ class ChartSeries:
         return np.asarray(ts.year)
 
     def window(self, start: int | None = None, end: int | None = None,
-               max_candles: int = CHART_MAX_CANDLES) -> dict:
+               max_candles: int = CHART_MAX_CANDLES, items: list[dict] = ()) -> dict:
         """Candles for bars [start, end) at the finest calendar candle size that fits, each with the bar range
-        it covers (a, b), its true regime (majority; any crash day wins) and fast / slow MA at its close; the
-        regime strip of the window."""
+        it covers (a, b) and its true regime (majority; any crash day wins); the chosen indicators `items`
+        (chartcat.normalize) sampled per candle; the regime strip of the window."""
         n = self.n
         if not n:
             return {"candles": [], "start": 0, "end": 0, "bars": 0, "size": self.timeframe}
@@ -132,12 +189,10 @@ class ChartSeries:
                 else:
                     vals, cnt = np.unique(part, return_counts=True)
                     row["g"] = str(vals[cnt.argmax()])
-            for k, m in self.ma.items():
-                v = m[bi - 1]
-                row[k] = float(v) if np.isfinite(v) else None
             out.append(row)
         res = {"candles": out, "start": start, "end": end, "bars": n, "size": size,
-               "bars_per_day": self.bars_per_day, "ma_info": self.ma_info, "timeframe": self.timeframe,
+               "bars_per_day": self.bars_per_day, "timeframe": self.timeframe,
+               "indicators": self.indicator_rows(items, a, b),
                "first": self.ts[start].strftime("%Y-%m-%d"), "last": self.ts[end - 1].strftime("%Y-%m-%d")}
         if self.lab is not None:
             res["regimes"] = regime_strip(self.lab[start:end])

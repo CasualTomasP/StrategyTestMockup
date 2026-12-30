@@ -280,6 +280,7 @@ def build_manifest(store, sid: str, opts: ExportOptions) -> tuple[dict, dict[str
         for w in warnings:
             log.warning("export %s: %s", sid, w)
     from stm.robustness.suite import list_saved
+    from stm.workspace.runlog import FORMULAS
     if opts.include_report:
         rb = [r for r in list_saved(store) if r["strategy"].split("@", 1)[0] == sid]
         if rb:
@@ -287,7 +288,11 @@ def build_manifest(store, sid: str, opts: ExportOptions) -> tuple[dict, dict[str
             summary = json.loads((d / "summary.json").read_text(encoding="utf-8"))
             manifest["robustness"] = {"id": rb[-1]["id"], "verdict": summary["verdict"],
                                       "scorecard": [{k: r[k] for k in ("name", "status", "result")} for r in summary["results"]],
-                                      "created": summary["meta"]["created"]}
+                                      "created": summary["meta"]["created"],
+                                      "version": summary["meta"].get("version", ""),
+                                      # tested with another strategy version or older formulas
+                                      "outdated": str(summary["meta"].get("version", "")) != str(version)
+                                                  or summary.get("format_version", 1) < int(FORMULAS)}
             rep = d / "report.html"
             if rep.is_file():
                 files["robustness_report.html"] = rep.read_text(encoding="utf-8")

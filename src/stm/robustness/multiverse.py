@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import time
+from dataclasses import replace
 
 import numpy as np
 
@@ -46,8 +47,8 @@ def summarize(results) -> dict:
                            for i, r in enumerate(results) if r.ok]}
 
 
-def _run_markets(si: SuiteInput, n: int, preset: str | None = None) -> list:
-    spec = si.market_spec(**({"preset": preset} if preset else {}))
+def _run_markets(si: SuiteInput, n: int, spec: dict | None = None) -> list:
+    spec = si.market_spec() if spec is None else dict(spec)
     return si.run([si.job(market={**spec, "seed": s}, tag=s, keep=("bench",)) for s in _seeds(si, n)], "multiverse")
 
 
@@ -58,9 +59,20 @@ def market_runs(si: SuiteInput) -> list:
     return si.multi
 
 
-def multiverse(si: SuiteInput, *, n: int | None = None, preset: str | None = None) -> TestResult:
+def sample_rule(results: list, r: TestResult) -> TestResult:
+    """A claim about many markets needs them: under half ran = not run, any failed run = at most Watch."""
+    ok = sum(x.ok for x in results)
+    if ok * 2 < len(results):
+        return not_run(r.key, r.name, f"only {ok} of {len(results)} markets ran ({first_error(results)})", r.details)
+    if ok < len(results) and r.status == PASS:
+        r.status = WATCH
+    return r
+
+
+def multiverse(si: SuiteInput, *, spec: dict | None = None) -> TestResult:
+    """`spec`: run these market fields instead of the shared market runs (the vault comparison)."""
     t0 = time.perf_counter()
-    res = market_runs(si) if n is None and preset is None else _run_markets(si, n or si.n_markets, preset)
+    res = market_runs(si) if spec is None else _run_markets(si, si.n_markets, spec)
     s = summarize(res)
     if not s["ok"]:
         return not_run("multiverse", "Multiverse", first_error(res), s)
@@ -72,28 +84,44 @@ def multiverse(si: SuiteInput, *, n: int | None = None, preset: str | None = Non
     line = (f"Median {'return' if s['short'] else 'CAGR'} {med:+.1f} % · "
             f"{share * 100:.0f} % of {s['ok']} markets profitable"
             + (f" · {s['failed']} failed to run" if s["failed"] else ""))
-    return TestResult("multiverse", "Multiverse", status, line, s, time.perf_counter() - t0)
+    return sample_rule(res, TestResult("multiverse", "Multiverse", status, line + si.note, s, time.perf_counter() - t0))
 
 
 def null_test(si: SuiteInput, *, n: int = 10) -> TestResult:
     """On zero-drift random walks a strategy should lose about its costs; a
     significant profit points to lookahead or a bug."""
     t0 = time.perf_counter()
-    spec = si.market_spec(preset="random_walk", options={})
+    scenario = _fx_random_walk() if si.is_forex() else None
+    spec = si.market_spec(preset="fx_majors" if scenario else "random_walk", options={})
     seeds = _seeds(si, n, offset=500_000)
-    res = si.run([si.job(market={**spec, "seed": s}, tag=s) for s in seeds], "null test")
+    res = si.run([si.job(market={**spec, "seed": s}, tag=s, scenario=scenario) for s in seeds], "null test")
     ok = [r for r in res if r.ok]
     if not ok:
         return not_run("null", "Null test", first_error(res), {"errors": [r.error for r in res][:3]})
     rets = np.array([r.metrics["return_pct"] for r in ok])
     fees = np.array([r.metrics["fees_pct"] for r in ok])
     mean = float(rets.mean())
-    se = float(rets.std(ddof=1) / math.sqrt(len(rets))) if len(rets) > 1 else float("inf")
-    t = mean / se if se > 0 else 0.0
+    if not any(r.metrics.get("trades") for r in ok):
+        return not_run("null", "Null test", "No trades in any market")
+    sd = float(rets.std(ddof=1)) if len(rets) > 1 else 0.0
+    if not sd > 1e-12:                        # t = mean / (s / sqrt(n)) is undefined
+        return not_run("null", "Null test", "t needs two or more markets with different returns")
+    t = mean / (sd / math.sqrt(len(rets)))
     # Student t, one-sided 1 %: with 10 markets a plain t > 2 would reject 4 % of strategies by chance
-    limit = T99[min(len(rets), len(T99) + 1) - 2] if len(rets) > 1 else T99[0]
+    limit = T99[min(len(rets), len(T99) + 1) - 2]
     status = FAIL if t > limit else WATCH if t > 1.0 else PASS
     line = (f"Mean return {mean:+.1f} % vs costs −{fees.mean():.1f} % (t = {t:+.1f})"
             + (" → suspicious profit: lookahead or bug?" if status == FAIL else ""))
     det = {"returns": rets.tolist(), "fees_pct": fees.tolist(), "mean": mean, "t": t, "limit": limit, "n": len(rets)}
-    return TestResult("null", "Null test", status, line, det, time.perf_counter() - t0)
+    return sample_rule(res, TestResult("null", "Null test", status, line + si.note, det, time.perf_counter() - t0))
+
+
+def _fx_random_walk() -> dict:
+    """The fx_majors market without drift, volatility clustering, jumps or regimes: the forex null test."""
+    from stm.generator import scenarios
+
+    base = scenarios.get("fx_majors")
+    flat = replace(base.regimes["range"], drift=0.0, jump_intensity=0.0, mr_strength=0.0, mean_len=1, min_len=1)
+    process = replace(base.process, vol_model="none", jumps=False, earnings=False, regime_deviation=0.0, randomize=0.0)
+    return replace(base, name="fx_random_walk", regimes={"range": flat}, transitions={}, start="range",
+                   process=process).to_dict()

@@ -468,7 +468,7 @@
     if (same < 0) pickFig(fig);                 // with a trade open it runs when the trade closes
     const sh = rm.shown || {}, items = [];
     const b = (label, v) => `<span>${label} <b class="num">${v}</b></span>`;
-    if (sh.calmar) items.push(b("Calmar", fmt.num(rm.calmar)));
+    if (sh.calmar && !(k.days < 60)) items.push(b("Calmar", fmt.num(rm.calmar)));
     if (sh.ulcer) items.push(b("Ulcer", fmt.num(rm.ulcer, 1)));
     if (sh.cvar95) items.push(b("CVaR 95 %", fmt.upct(rm.cvar95_pct)));
     if (sh.longest_dd) items.push(b("Longest DD", `${rm.longest_dd_bars} bars`));
