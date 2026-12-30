@@ -12,8 +12,7 @@ ICON = os.path.join(ROOT, "src", "stm", "ui", "static", "img", "icon.ico")
 hidden = []
 for pkg in ("uvicorn", "fastapi", "mcp", "stm", "pystray"):
     hidden += collect_submodules(pkg)
-# data files of stm, including its .py sources: strategy export vendors stm_runtime from them
-# and reads library strategy sources (inspect.getsource)
+# data files of stm, including its .py sources: strategy export reads library strategy sources (inspect.getsource)
 datas = collect_data_files("stm", include_py_files=True)
 binaries = []
 wv_datas, wv_bins, wv_hidden = collect_all("webview")

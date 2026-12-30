@@ -221,8 +221,11 @@ class Engine:
         self.costs = Costs(self.profile, self.instrument, self.cfg.commission_pct, self.cfg.slippage_bps)
         self.risk = RiskEngine(self.profile, self.cfg.capital, fractional_shares=self.cfg.fractional_shares,
                                lot_step=1000.0 if fx else None, leverage=leverage)
-        self.pf = Portfolio(cash=self.cfg.capital, pnl_model=fx, usd_quote=_usd_quote if fx else None)
-        self.shadow = Portfolio(cash=0.0, pnl_model=fx, usd_quote=_usd_quote if fx else None)
+        # FX pairs without USD (EURGBP): the market stores USD per quote unit for every bar; `rates` holds the current ones
+        self._usd = {s: market.bars[s]["usd"].iloc[self._sl].to_numpy(float) for s in syms if fx and "usd" in market.bars[s]}
+        self.rates = {s: float(a[0]) for s, a in self._usd.items()}
+        self.pf = Portfolio(cash=self.cfg.capital, pnl_model=fx, usd_quote=_usd_quote if fx else None, rates=self.rates)
+        self.shadow = Portfolio(cash=0.0, pnl_model=fx, usd_quote=_usd_quote if fx else None, rates=self.rates)
         self.quotes: dict[str, tuple] = {}
         for sym, q in (getattr(market, "quotes", None) or {}).items():
             if sym in self.data and len(q):
@@ -273,9 +276,19 @@ class Engine:
     def _prices(self, t) -> dict[str, float]:
         return {s: self.data[s].c[t] for s in self.symbols}
 
+    def _uv(self, sym: str, price: float) -> float:
+        """Account currency (USD) per quote-currency unit."""
+        if self.instrument != "fx" or _usd_quote(sym):
+            return 1.0
+        return self.rates[sym] if sym in self.rates else 1.0 / price
+
+    def _fee(self, sym: str, qty: float, px: float) -> float:
+        if sym in self.rates:
+            return self.costs.fee(qty, px * self.rates[sym])
+        return self.costs.fee(qty, px, _usd_quote(sym))
+
     def _add_price_cost(self, sym: str, raw: float, px: float, side: int, qty: float) -> None:
-        fx = self.instrument == "fx" and not _usd_quote(sym)
-        self.price_costs += (px - raw) * side * qty / (px if fx else 1.0)
+        self.price_costs += (px - raw) * side * qty * self._uv(sym, px)
 
     def _leverage(self, tag: str) -> float:
         """A strategy that takes a batch as margin declares a `leverage` parameter (size_pct = batch x leverage)."""
@@ -321,7 +334,7 @@ class Engine:
                               liquidity=float(self.data[sym].liq[t]), spread=q is None and h is None,
                               quoted=q is not None)
         qty = abs(pos.qty) * min(max(fraction, 0.0), 1.0)
-        fee = self.costs.fee(qty, px, _usd_quote(sym))
+        fee = self._fee(sym, qty, px)
         if book is self.pf:
             self._add_price_cost(sym, raw, px, side, qty)
         tl = trail_level(pos.direction, pos.trail, pos.high_water, pos.low_water)
@@ -360,7 +373,7 @@ class Engine:
         h = self._half(order.symbol, t) if q is None else None
         px = self.costs.price(raw * (1.0 + order.side * h) if h is not None else raw if q is None else q, order.side,
                               liquidity=float(d.liq[t]), spread=q is None and h is None, quoted=q is not None)
-        fee = self.costs.fee(qty, px, _usd_quote(order.symbol))       # shadow trades too: their exit pays
+        fee = self._fee(order.symbol, qty, px)       # shadow trades too: their exit pays
         if book is self.pf:
             self._add_price_cost(order.symbol, raw, px, order.side, qty)
         book.open_or_add(order.symbol, order.side * qty, px, fee, self.ts[t], t,
@@ -585,7 +598,7 @@ class Engine:
             t=t, time=self.ts[t],
             atr=lambda n: float(d.atr(n)[tt]), realized_vol=lambda n: float(d.rvol(n, ppy)[tt]),
             swing=swing, correlation=corr,
-            unit_value=1.0 if self.instrument != "fx" or _usd_quote(sym) else 1.0 / float(entry),
+            unit_value=self._uv(sym, float(entry)),
         )
 
     def _handle_signal(self, t: int, sym: str, sig: Signal, prices) -> None:
@@ -770,6 +783,8 @@ class Engine:
         for t in range(n):
             if self.check is not None and t % 64 == 0:
                 self.check()
+            for s, a in self._usd.items():
+                self.rates[s] = float(a[t])
             if self.cfg.intrabar:
                 self._bar_intrabar(t, n)
             else:
@@ -1032,7 +1047,7 @@ class Engine:
         trade_cols = ["symbol", "side", "entry_time", "exit_time", "entry_price", "exit_price", "qty", "pnl",
                       "fees", "r", "mae_r", "mfe_r", "exit_reason", "tag", "bars_held", "true_regime",
                       "exit_tag", "first_price", "adds", "first_stop", "exit_stop", "first_target", "exit_target",
-                      "entry_decision", "exit_decision"]
+                      "entry_decision", "exit_decision"] + (["quote_usd"] if self.rates else [])
 
         def frame(trades):
             return pd.DataFrame([asdict(x) for x in trades], columns=trade_cols)

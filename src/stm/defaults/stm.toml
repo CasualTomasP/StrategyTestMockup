@@ -11,7 +11,7 @@ port = 8765
 
 [paths]
 db = "db"            # file-based data store: markets, runs, strategies, risk_profiles, logs
-exports = "exports"  # market/ (CSV), strategy/ (.stm.json, .zip), runs/
+exports = "exports"  # market/ (CSV), strategy/ (.stm.json), runs/
 market_data = "db/market_data"  # downloaded real market data (stm data fetch); never redistributed
 
 [mcp]

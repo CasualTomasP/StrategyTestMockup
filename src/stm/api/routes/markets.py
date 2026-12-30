@@ -30,6 +30,7 @@ class MarketIn(BaseModel):
     day: str | None = None           # real intraweek: the (last) downloaded session; real forex: the end day (YYYY-MM-DD)
     days: int | None = None          # intraday: number of sessions (1-63 synthetic and real forex, 1-5 real stocks), 1Min bars
     hours: float | None = None       # forex: the first N hours of the session (<= 24)
+    pairs: list[str] | None = None   # real forex: the pairs to build (default: the 7 USD ones)
     bars: str = "1Day"               # real stocks with a length in years: 1Day | 5Min (full downloaded history)
 
 
@@ -41,6 +42,7 @@ class FetchIn(BaseModel):
     symbols: list[str]
     timeframes: list[str] = Field(default_factory=lambda: ["1Day", "1Min"])
     years: float = 3.0
+    update: bool = False             # only add what is new since the last download
     fine: bool = False               # trades (tick data) instead of bars
     days: int = 3                    # fine: the last N trading days (ignored when `day` is given)
     day: str | None = None           # fine: one session (YYYY-MM-DD)
@@ -80,10 +82,11 @@ def fetch_data(body: FetchIn, s: AppState = Depends(state)):
         root, known = s.store.market_data_dir, mdbuild.datasets()["symbols"]
         for i, sym in enumerate(syms):
             ctx.check()
+            ctx.progress(i / len(syms), f"Downloading {sym} ({i + 1} of {len(syms)})")
             if sym in known and mdstore.read_meta(root, known[sym]["source"], sym).get("timeframes"):
                 # a split since the last download changed all older prices: this loads them again before more are added
                 bad = mdbuild.fetch(root, [sym], body.timeframes, body.years, update=True, log=log)
-                if bad:
+                if bad or body.update:
                     failed += bad
                     ctx.progress((i + 1) / len(syms))
                     continue
@@ -93,9 +96,9 @@ def fetch_data(body: FetchIn, s: AppState = Depends(state)):
 
     with _FETCH_LOCK:                                              # check+submit atomic: two POSTs cannot both pass
         _one_fetch(s)
-        from stm.generator.candles import FX_MAJORS
+        from stm.marketdata.fxdata import PAIRS
 
-        if any(x in FX_MAJORS for x in syms):
+        if any(x in PAIRS for x in syms):
             raise ValueError("forex data comes from HistData: use Setup, Database, Forex (POST /api/data/forex)")
         if body.fine:
             mdbuild.fine_symbols(syms)                             # 400 now for non-Alpaca symbols
@@ -133,9 +136,22 @@ def _forex_job(s: AppState) -> dict | None:
 @router.get("/data/forex")
 @guard
 def forex_status(s: AppState = Depends(state)):
-    from stm.marketdata import histdata
+    from stm.marketdata import build as mdbuild, histdata
 
-    return clean({**histdata.status(s.store.market_data_dir), "job": _forex_job(s)})
+    return clean({**histdata.status(s.store.market_data_dir), "job": _forex_job(s), "off": mdbuild.fx_off()})
+
+
+class ForexOffIn(BaseModel):
+    off: list[str]
+
+
+@router.put("/data/forex")
+@guard
+def forex_off(body: ForexOffIn):
+    """The imported pairs that Market leaves out."""
+    from stm.marketdata import build as mdbuild
+
+    return {"off": mdbuild.save_fx_off(body.off)}
 
 
 @router.post("/data/forex")
@@ -174,6 +190,7 @@ def forex_run(body: ForexIn, s: AppState = Depends(state)):
 
 class StocksIn(BaseModel):
     symbols: list[str]
+    random: list[str] | None = None        # the ones "Random ticker fill" drew; None = as saved
 
 
 class TickerIn(BaseModel):
@@ -213,21 +230,21 @@ def check_stock(body: TickerIn, s: AppState = Depends(state)):
 @guard
 def put_stocks(body: StocksIn, s: AppState = Depends(state)):
     from stm.marketdata import build as mdbuild
-    return {"symbols": mdbuild.save_stocks([_ticker(x) for x in body.symbols])}
+    return {"symbols": mdbuild.save_stocks([_ticker(x) for x in body.symbols], body.random)}
 
 
 @router.get("/data/fine")
 @guard
 def fine_status(asset: str = "stocks", s: AppState = Depends(state)):
     """Downloaded tick days, newest first: day, symbol count, symbol list, whether quotes exist (stocks)."""
-    from stm.marketdata import fxdata, store as mdstore
+    from stm.marketdata import fxdata
 
     root = s.store.market_data_dir
     if asset == "forex":
         return [{"day": d, "symbols": len(p), "symbol_list": p, "quotes": False}
                 for d, p in sorted(fxdata.tick_days(root).items(), reverse=True)]
-    rows = mdstore.fine_days(root)
     from stm.marketdata import build as mdbuild
+    rows = mdbuild.tick_days(root)
     win = mdbuild.session_windows(root, [r["day"] for r in rows])      # the server's calendar: holidays are not "missing"
     return [{**r, "sessions": win[r["day"]]} for r in rows]
 
@@ -235,17 +252,15 @@ def fine_status(asset: str = "stocks", s: AppState = Depends(state)):
 @router.get("/data/fine/options")
 @guard
 def fine_options(s: AppState = Depends(state)):
-    """Stocks: the last 10 trading days that are finished and not downloaded yet (for the Download day select)."""
-    from stm.marketdata import build as mdbuild, store as mdstore
+    """Stocks: the finished trading days whose ticks are not complete, newest first, back to where every stock has minute bars."""
+    from stm.marketdata import build as mdbuild
 
     root = s.store.market_data_dir
-    now = pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=16)
-    p = mdbuild.datasets()["presets"][mdbuild.STOCKS_PRESET]
-    days = mdbuild.last_days(root, p.get("benchmark") or p["symbols"][0], 12)
-    have = {r["day"]: r["symbols"] for r in mdstore.fine_days(root)}
-    cand = [d for d in days if pd.Timestamp(f"{d} 16:00", tz="America/New_York") <= now
-            and have.get(d, 0) < len(p["symbols"])]
-    return sorted(cand, reverse=True)[:10]
+    names = mdbuild.datasets()["presets"][mdbuild.STOCKS_PRESET]["symbols"]
+    have = {r["day"]: r["symbols"] for r in mdbuild.tick_days(root)}
+    first = [r["timeframes"]["1Min"]["first"] for r in mdbuild.coverage(root, mdbuild.STOCKS_PRESET)["symbols"] if "1Min" in r["timeframes"]]
+    since = max(first) if first else (pd.Timestamp.now() - pd.DateOffset(years=3)).strftime("%Y-%m-%d")
+    return [d for d in reversed(mdbuild.trading_days(root, since)) if have.get(d, 0) < len(names)]
 
 
 @router.delete("/data/fine/{symbol}")
@@ -287,7 +302,9 @@ def presets(s: AppState = Depends(state)):
         out.append({"name": name, "kind": "real", "description": c["description"], "builtin": True,
                     "scripted": False, "randomized": False, "shocks": False, "session": c["session"],
                     "symbols": [r["symbol"] for r in c["symbols"]], "coverage": c,
-                    "class": p["class"], "benchmark": p.get("benchmark"), "group": p["group"], })
+                    "fill": mdbuild.stock_fill() if name == mdbuild.STOCKS_PRESET else None,
+                    "class": p["class"], "benchmark": p.get("benchmark"), "group": p["group"],
+                    "pairs": mdbuild.fx_pairs(s.store.market_data_dir) if p["class"] == "forex" else None})
     return out
 
 
@@ -310,6 +327,8 @@ def generate(body: MarketIn, s: AppState = Depends(state)):
     real = mdbuild.is_real(body.preset)
     if body.preset.startswith("real-") and not real:
         raise ValueError(mdbuild.unknown_preset(body.preset))
+    if body.pairs is not None and not real:
+        raise ValueError("pairs applies to real forex only")
     if body.day and not real:
         raise ValueError("a day applies to real markets only")
     if real:
@@ -320,6 +339,8 @@ def generate(body: MarketIn, s: AppState = Depends(state)):
             raise ValueError("bars must be 1Day or 5Min")
         if body.bars == "5Min" and not short:
             timeframe = "5Min"
+        if body.pairs is not None and not fx:
+            raise ValueError("pairs applies to real forex only")
         if body.day and (short or fx):
             pd.Timestamp(body.day)                         # 400 now for a bad date
         elif body.days and not fx:
@@ -329,7 +350,7 @@ def generate(body: MarketIn, s: AppState = Depends(state)):
         def build(ctx):
             ctx.progress(0.1, f"building {body.preset} · {timeframe}")
             m = mdbuild.build_real(s.store, body.preset, timeframe, day=body.day, days=body.days, hours=body.hours,
-                                   years=body.years, check=ctx.check)
+                                   years=body.years, check=ctx.check, pairs=body.pairs)
             ctx.check()
             ctx.progress(0.8, "saving")
             storage.save(s.store, m)
@@ -364,13 +385,13 @@ def _open_meta(s: AppState, market_id: str) -> dict:
 
 
 def _summary(meta: dict) -> dict:
-    from stm.generator.storage import shown_checks
+    from stm.generator.storage import market_label, shown_checks
 
     spec = meta.get("spec", {})
     per = meta.get("per_symbol", {})
     return clean({
         "id": meta["id"], "spec": spec, "kind": meta.get("kind", "synthetic"),
-        "label": f"{spec.get('preset')} · {spec.get('seed')}", "hours": meta.get("hours"),
+        "label": market_label(meta), "name": (meta.get("real") or {}).get("label") or spec.get("preset"), "hours": meta.get("hours"),
         "symbols": meta["symbols"], "timeframe": meta.get("timeframe"), "n_bars": meta.get("n_bars"),
         "asset": meta.get("asset") or storage_asset(meta), "mode": meta.get("mode") or ("intraday" if meta.get("n_days") == 1 else "daily"),
         "day": (meta.get("intraday") or {}).get("day"), "n_days": meta.get("n_days"),
@@ -421,13 +442,12 @@ def _chart_series(s: AppState, market_id: str, symbol: str):
 @router.get("/markets/{market_id}/chart")
 @guard
 def chart(market_id: str, symbol: str = "SYM01", start: int | None = None, end: int | None = None,
-                max: int = 160, points: int | None = None, size: str | None = None, s: AppState = Depends(state)):
+                max: int = 160, points: int | None = None, s: AppState = Depends(state)):
     """Candles of bars [start, end) (default: all) at the finest calendar candle size that fits `max` candles
     (native bars when zoomed in), with the true-regime strip and fast / slow MA of that window,
-    plus the symbol's regime summary. `size` (e.g. 5Min) asks for that candle size; it steps up to the next
-    one that fits when the window is too long for it."""
+    plus the symbol's regime summary."""
     cs = _chart_series(s, market_id, symbol)
-    win = cs.window(start, end, points or max, size)
+    win = cs.window(start, end, points or max)
     return clean({"symbol": symbol, **win, "summary": cs.summary})
 
 

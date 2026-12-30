@@ -60,7 +60,7 @@
         + `<div>${n === 1 ? `Its code, parameters, presets and ${plural(versions, "saved version", "saved versions")} are deleted.`
           : `Their code, presets and ${plural(versions, "saved version", "saved versions")} are deleted.`} This cannot be undone.</div>`
         + (runs ? `<div>${plural(runs, "saved run uses", "saved runs use")} ${n === 1 ? "this strategy" : "these strategies"}.</div>
-          <label class="chk"><input type="checkbox" id="dl-runs" checked> Also delete ${runs === 1 ? "this run" : `these ${runs} runs`}${shared ? ` and ${plural(shared, "shared trade", "shared trades")}` : ""}</label>
+          <label class="chk"><input type="checkbox" role="switch" class="sw" id="dl-runs" checked> Also delete ${runs === 1 ? "this run" : `these ${runs} runs`}${shared ? ` and ${plural(shared, "shared trade", "shared trades")}` : ""}</label>
           <div id="dl-keep" class="muted" hidden>The runs stay in the Runs list and their reports stay readable.</div>` : "") + warn,
       confirmLabel: label(runs > 0),
       onConfirm: async (c) => {
@@ -118,7 +118,6 @@
     S.cur = await api.get(`/api/strategies/${encodeURIComponent(id)}`);
     nav.remember("strategy", id);
     $("name").textContent = id;
-    $("to-backtest").href = `/backtest?strategy=${encodeURIComponent(id)}`;
     $("saveas").hidden = false;
     $("history").hidden = S.cur.readonly;
     $("saveas").textContent = S.cur.readonly ? "Save as mine" : "Save as";
@@ -342,7 +341,7 @@
   async function exportStrategy() {
     await busy($("export"), async () => {
       const r = await api.post(`/api/strategies/${encodeURIComponent(S.cur.id)}/export`, {
-        format: $("fmt").value, timeframe: $("tfx").value || null, preset: $("freeze").value || null, include_risk: $("inclrisk").checked,
+        timeframe: $("tfx").value || null, preset: $("freeze").value || null, include_risk: $("inclrisk").checked,
         include_report: $("inclrep").checked, include_run_log: $("incllog").checked });
       toast(`Exported ${r.file}`);
     });

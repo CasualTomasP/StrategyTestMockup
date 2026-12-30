@@ -157,6 +157,11 @@ def load(store: Store, market_id: str) -> Market:
     return Market(id=market_id, spec=spec, bars=bars, regimes=regs, meta=meta, subbars=subs, **extra)
 
 
+def market_label(meta: dict) -> str:
+    spec = meta.get("spec") or {}
+    return (meta.get("real") or {}).get("label") or f"{spec.get('preset')} · {spec.get('seed')}"
+
+
 def list_saved(store: Store) -> list[dict]:
     """Saved markets with a short label, newest first."""
     out = []
@@ -174,7 +179,7 @@ def list_saved(store: Store) -> list[dict]:
             "kind": meta.get("kind", "synthetic"), "day": (meta.get("intraday") or {}).get("day"),
             "n_days": meta.get("n_days"), "unsupported": unsupported,
             "id": mid,
-            "label": f"{spec.get('preset')} · {spec.get('seed')}",
+            "label": market_label(meta),
             "hours": meta.get("hours"),
             "years": spec.get("years"),
             "symbols": spec.get("symbols"),

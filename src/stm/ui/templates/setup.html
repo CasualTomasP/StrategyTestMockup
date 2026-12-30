@@ -3,12 +3,10 @@
 {% block body %}
 <div class="bench">
   <header class="topbar">
-    <h1>Setup</h1>
+    <h1 class="sr-only">Setup</h1>
     <div class="row seg bar" id="setup-tab" role="radiogroup" aria-label="Setup section">
       <button class="zbtn on" type="button" role="radio" aria-checked="true" data-v="database">Database</button><button class="zbtn" type="button" role="radio" aria-checked="false" tabindex="-1" data-v="mcp">MCP</button>
     </div>
-    <span class="grow1"></span>
-    <button type="button" class="mcp-pill on" id="hints-pill" aria-pressed="true"><span class="mcp-dot"></span>Hints</button>
   </header>
   <main class="work" id="pane-database">
     <section class="setcol" id="st-data" aria-labelledby="h-st">
@@ -20,13 +18,15 @@
       <div class="seg-line"><label class="lbl" for="st-min">Minutes</label><select id="st-min" class="fld"><option value="3">3 years</option><option value="5">5 years</option><option value="10">10 years</option></select></div>
       <input id="stock-new" class="fld" placeholder="Add tickers" aria-label="Add tickers" autocomplete="off" spellcheck="false" style="text-transform:uppercase">
       <div class="sub" id="stock-err" role="alert" style="color:var(--negative)" hidden></div>
+      <label class="chk" id="fill-line" for="fill"><input id="fill" type="checkbox" role="switch" class="sw">Random ticker fill</label>
+      <div class="pill" id="fill-box" hidden><input id="fill-n" class="rng" type="range" step="1"><label class="fl" for="fill-n">Stocks</label><span class="num" id="fill-val"></span></div>
       <div id="stocks-list" class="tk-grid" role="list" aria-label="Tickers"></div>
       <div id="data-info" class="status-card" aria-live="polite"></div>
     </div>
     <div id="st-ticks" hidden>
       <div id="tick-grid" class="fx-grid" role="group" aria-label="Tick days"></div>
+      <button class="linkbtn" type="button" id="tick-older">Older weeks</button>
       <div id="tick-card" class="status-card" aria-live="polite"></div>
-      <button class="linkbtn" type="button" id="tick-del-all" hidden>Delete all tick data</button>
     </div>
     <div class="side-foot">
       <div class="sub" id="st-msg" role="status"></div>
@@ -41,6 +41,7 @@
     <div class="seg-line"><div class="row seg" id="fx-tf" role="radiogroup" aria-label="Forex data kind" style="grid-column:1/-1">
       <button class="zbtn on" type="button" role="radio" aria-checked="true" data-v="M1">Minutes</button><button class="zbtn" type="button" role="radio" aria-checked="false" tabindex="-1" data-v="T">Ticks</button>
     </div></div>
+    <div class="row seg" id="fx-ccy" role="radiogroup" aria-label="Currency"></div>
     <div class="empty-note" id="fx-empty" hidden>No forex data yet. Pick pairs and years.</div>
     <div class="sub" id="fx-load"></div>
     <select class="fld" id="fx-year" aria-label="Year" hidden></select>
@@ -48,13 +49,21 @@
     <div class="row" style="gap:16px"><button class="linkbtn" type="button" id="fx-older">Older years</button><button class="linkbtn" type="button" id="fx-newer" hidden>Fewer years</button></div>
     <div class="status-card" id="fx-card" aria-live="polite"></div>
     <button class="linkbtn" type="button" id="fx-quality" disabled>Quality table</button>
-    <button class="linkbtn" type="button" id="fx-del-ticks" hidden>Delete all tick data</button>
     <div class="side-foot">
       <div class="sub" id="fx-msg" role="status"></div>
       <div class="sub" id="fx-err" role="alert" style="color:var(--negative)" hidden></div>
       <div class="progress" id="fx-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Forex data" hidden><div></div></div>
       <button class="btn" type="button" id="fx-go" disabled>Download</button>
       <button class="btn2" type="button" id="fx-cancel" hidden>Cancel</button>
+    </div>
+    </section>
+    <section class="setcol" id="mk-data" aria-labelledby="h-mk" style="flex:0 0 290px">
+    <h2 id="h-mk">Saved markets</h2>
+    <div id="saved" class="list" role="listbox" aria-multiselectable="true" aria-label="Saved markets" tabindex="-1"><div class="empty">Loading...</div></div>
+    <div class="side-foot">
+      <span class="grow1"></span>
+      <button class="btn2 neg-text" type="button" id="mk-del" disabled>Delete</button>
+      <button class="btn2" type="button" id="mk-open" disabled>Open in Market</button>
     </div>
     </section>
   </main>
@@ -79,4 +88,4 @@
   </main>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/fxgrid.js"></script><script src="/static/js/stockdata.js"></script><script src="/static/js/setup.js"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/fxgrid.js"></script><script src="/static/js/stockdata.js"></script><script src="/static/js/savedmarkets.js"></script><script src="/static/js/setup.js"></script>{% endblock %}

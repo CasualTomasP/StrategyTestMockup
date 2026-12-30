@@ -25,6 +25,8 @@ def random_twin(market, trades: pd.DataFrame, config: dict, profile, capital: fl
     col = {s: {k: df[k].to_numpy(float) for k in ("open", "close", "volume")} for s, df in bars.items()}
     for s, df in bars.items():
         col[s]["liq"] = df["liquidity"].to_numpy(float) if "liquidity" in df else np.ones(n)
+        if "usd" in df:                                  # forex pairs without USD
+            col[s]["usd"] = df["usd"].to_numpy(float)
         col[s]["ok"] = (col[s]["liq"] > 0) & ~(col[s]["volume"] <= 0)
     instrument = config.get("instrument", "shares")
     costs = Costs(profile, instrument, config.get("commission_pct"), config.get("slippage_bps"))
@@ -35,8 +37,13 @@ def random_twin(market, trades: pd.DataFrame, config: dict, profile, capital: fl
             stamp = stamp.tz_localize(ts.tz)
         return min(int(np.searchsorted(tns, stamp.as_unit("ns").value, "left")), n - 1)
 
-    def usd(sym, price):                                  # account currency per unit of price
+    def usd(sym, price, i):                               # account currency per unit of price at bar i
+        if instrument == "fx" and "usd" in col[sym]:
+            return float(col[sym]["usd"][i])
         return 1.0 / price if instrument == "fx" and not sym.endswith("USD") else 1.0
+
+    def fee(sym, qty, px, i):
+        return costs.fee(qty, px * usd(sym, px, i)) if "usd" in col[sym] else costs.fee(qty, px, sym.endswith("USD"))
 
     def field(sym, i, price, side) -> str:                # a fill near the close stays a close fill in the twin
         gap = lambda k: abs(price - costs.price(col[sym][k][i], side, liquidity=float(col[sym]["liq"][i])))
@@ -51,7 +58,7 @@ def random_twin(market, trades: pd.DataFrame, config: dict, profile, capital: fl
         first = t.get("first_price")                     # after adds entry_price is an average, no fill
         first = price if first is None or pd.isna(first) else float(first)
         groups.setdefault((i, sym), []).append({
-            "j": j, "side": side, "value": qty * price * usd(sym, price),
+            "j": j, "side": side, "value": qty * price * usd(sym, price, i),
             "in": field(sym, i, first, side), "out": field(sym, j, float(t["exit_price"]), -side),
             "open": t.get("exit_reason") == "end_of_data"})
     order = sorted(groups.items())
@@ -81,10 +88,10 @@ def random_twin(market, trades: pd.DataFrame, config: dict, profile, capital: fl
             for p in parts:
                 a, b, side = i + shift, p["j"] + shift, p["side"]
                 px_in = costs.price(c[p["in"]][a], side, liquidity=float(c["liq"][a]))
-                qty = p["value"] / (px_in * usd(sym, px_in))
+                qty = p["value"] / (px_in * usd(sym, px_in, a))
                 px_out = costs.price(c[p["out"]][b], -side, liquidity=float(c["liq"][b]))
-                uv = usd(sym, px_out)
-                fee_in, fee_out = costs.fee(qty, px_in, sym.endswith("USD")), costs.fee(qty, px_out, sym.endswith("USD"))
+                uv = usd(sym, px_out, b)
+                fee_in, fee_out = fee(sym, qty, px_in, a), fee(sym, qty, px_out, b)
                 curve[a:b] += side * (c["close"][a:b] - px_in) * qty * uv - fee_in
                 curve[b:] += side * (px_out - px_in) * qty * uv - fee_in - fee_out
                 held = b + p["open"]                     # still open at the end of data: that day is paid too
@@ -99,7 +106,7 @@ def random_twin(market, trades: pd.DataFrame, config: dict, profile, capital: fl
                     pts = profile.fx["swap_long_pts" if side > 0 else "swap_short_pts"].get(sym, 0.0)
                     pip = 0.01 if sym.endswith("JPY") else 0.0001
                     for k in np.nonzero(night[a:b])[0] + a:
-                        curve[k:] += pts * pip * qty * usd(sym, c["close"][k]) * (3 if ts[k].weekday() == 2 else 1)
+                        curve[k:] += pts * pip * qty * usd(sym, c["close"][k], k) * (3 if ts[k].weekday() == 2 else 1)
         if instrument == "shares" and costs.financing > 0:     # as the engine: shorts and borrowed money, per day
             paid, cost = 0.0, np.zeros(n)
             per_day = costs.financing / float((getattr(market, "meta", None) or {}).get("days_per_year", 252))

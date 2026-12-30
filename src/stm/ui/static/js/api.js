@@ -116,6 +116,15 @@
       document.dispatchEvent(new CustomEvent("mcp-status", { detail: st }));
     } catch (e) { pill.classList.remove("connected"); el("mcp-text").textContent = "MCP not connected"; }
   }
+  /* the number inside a slider: focus selects it, Enter applies, Escape puts the old value back */
+  document.addEventListener("focusin", (e) => { const el = e.target; if (el.matches(".pill .fld")) { el.dataset.was = el.value; setTimeout(() => el.select()); } });
+  document.addEventListener("keydown", (e) => {
+    const el = e.target;
+    if (!el.matches || !el.matches(".pill .fld") || (e.key !== "Enter" && e.key !== "Escape")) return;
+    if (e.key === "Escape") el.value = el.dataset.was;
+    el.blur();
+  });
+
   document.addEventListener("DOMContentLoaded", () => { refreshPill(); setInterval(refreshPill, 5000); });
 
   /* A click that needs Claude while it is not connected: flash the pill in gold. */
@@ -130,7 +139,7 @@
     flashMcp.timer = setTimeout(() => { pill.classList.remove("flash"); text.removeAttribute("role"); }, 2400);
   }
 
-  /* Cross-screen hand-over (e.g. "Use in backtest" -> Backtest with this market). */
+  /* Cross-screen hand-over (e.g. "Open in Market" -> Market with this market). */
   const nav = {
     go(screen, params) {
       const q = params ? "?" + new URLSearchParams(params).toString() : "";

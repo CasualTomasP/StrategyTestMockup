@@ -13,6 +13,9 @@ import pandas as pd
 from stm.marketdata import store
 
 MAJORS = ("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD")
+CURRENCIES = ("EUR", "GBP", "AUD", "NZD", "USD", "CAD", "CHF", "JPY")      # in quoting order: the earlier one is the base
+CROSSES = tuple(a + b for i, a in enumerate(CURRENCIES) for b in CURRENCIES[i + 1:] if "USD" not in (a, b))
+PAIRS = MAJORS + CROSSES
 
 
 def _ticks_dir(root: Path, pair: str) -> Path:
@@ -27,7 +30,7 @@ def quotes_local(ticks: pd.DataFrame, sess) -> pd.DataFrame:
                          "bid": ticks["bid"].to_numpy(float), "ask": ticks["ask"].to_numpy(float)})
 
 
-def tick_days(root: Path, pairs=MAJORS) -> dict[str, list[str]]:
+def tick_days(root: Path, pairs=PAIRS) -> dict[str, list[str]]:
     """day -> [pair]."""
     out: dict[str, set] = {}
     for pair in pairs:
@@ -46,7 +49,7 @@ def delete_ticks(root: Path, day: str | None = None) -> int:
     """Delete the stored forex tick files (one day or all); returns the files removed. Bars stay."""
     store.check_day(day)
     n = 0
-    for pair in MAJORS:
+    for pair in PAIRS:
         d = _ticks_dir(root, pair)
         for f in (list(d.glob(f"{day or '*'}.parquet*")) if d.is_dir() else []):
             f.unlink()

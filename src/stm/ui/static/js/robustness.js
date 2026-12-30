@@ -87,7 +87,7 @@
     const wp = nav.recall("profile", "Normal");
     if (profiles.some((p) => p.name === wp)) $("rprof").value = wp;
     const byKey = Object.fromEntries(tests.tests.map((t) => [t.key, t]));
-    $("tests").innerHTML = SHOWN.filter((k) => byKey[k]).map((k) => `<label for="t_${k}" class="chk"><input id="t_${k}" type="checkbox" data-test="${k}"${byKey[k].default ? " checked" : ""}>${fmt.esc(byKey[k].label)}</label>`).join("");
+    $("tests").innerHTML = SHOWN.filter((k) => byKey[k]).map((k) => `<label for="t_${k}" class="chk"><input id="t_${k}" type="checkbox" role="switch" class="sw" data-test="${k}"${byKey[k].default ? " checked" : ""}>${fmt.esc(byKey[k].label)}</label>`).join("");
     onProfile();
     await fillSetups(wantSetup || nav.recall("rb.setup." + $("rs").value, ""));     // coming back shows what was chosen
     return { wantSetup, job };

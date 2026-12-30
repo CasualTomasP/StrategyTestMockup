@@ -244,7 +244,6 @@ def delete_preset(name: str, label: str, s: AppState = Depends(state)):
 
 
 class ExportIn(BaseModel):
-    format: str = "zip"               # zip (Python package, read by Perun) | bundle (.stm.json)
     preset: str | None = None
     include_risk: bool = True
     include_report: bool = True
@@ -258,7 +257,7 @@ class ExportIn(BaseModel):
 def export(name: str, body: ExportIn, s: AppState = Depends(state)):
     from stm.workspace import export as ex
 
-    opts = ex.ExportOptions(format=body.format, preset=body.preset or None, include_risk=body.include_risk,
+    opts = ex.ExportOptions(preset=body.preset or None, include_risk=body.include_risk,
                             include_report=body.include_report, include_run_log=body.include_run_log,
                             profile=body.profile, timeframe=body.timeframe or None)
     try:

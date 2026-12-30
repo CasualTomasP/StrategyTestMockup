@@ -3,7 +3,7 @@
 Built-in profiles (Conservative, Normal, Aggressive) are templates: saving an edit
 of "Normal" writes db/risk_profiles/Normal.yaml as Normal@1.1, which then replaces the
 built-in; `reset` deletes the saved copy and the built-in (1.0) applies again.
-`name@version` loads a saved version from history.
+`name@version` loads a saved version from history. A deleted built-in leaves <name>.deleted; Normal, the default, stays.
 """
 
 from __future__ import annotations
@@ -39,14 +39,18 @@ def _hist(store: Store, name: str) -> Path:
     return _dir(store) / "history" / check_id(name, "risk profile name")
 
 
+def _gone(store: Store, name: str) -> Path:
+    return _dir(store) / f"{name}.deleted"
+
+
 def names(store: Store) -> list[str]:
     saved = sorted(p.stem for p in _dir(store).glob("*.yaml")) if _dir(store).is_dir() else []
-    return list(BUILTIN_PROFILES) + [n for n in saved if n not in BUILTIN_PROFILES]
+    return [n for n in BUILTIN_PROFILES if not _gone(store, n).is_file()] + [n for n in saved if n not in BUILTIN_PROFILES]
 
 
 def list_profiles(store: Store) -> list[dict]:
     out = []
-    for n in names(store):
+    for n in sorted(names(store), key=lambda n: n != "Normal"):      # the default first: lists preselect it
         p = load(store, n)
         out.append({"name": n, "version": p.version, "label": p.label, "rules_on": p.rules_on,
                     "rules_total": p.rules_total, "instrument": p.instrument, "builtin": n in BUILTIN_PROFILES,
@@ -76,7 +80,7 @@ def load(store: Store | None, ref: str) -> RiskProfile:
         return _read(f)
     if store is not None and _file(store, name).is_file():
         return _read(_file(store, name))
-    if name in BUILTIN_PROFILES:
+    if name in BUILTIN_PROFILES and (store is None or not _gone(store, name).is_file()):
         return builtin(name)
     raise ProfileNotFound(f"unknown risk profile {name!r}; profiles: {', '.join(names(store) if store else BUILTIN_PROFILES)}")
 
@@ -95,7 +99,8 @@ def _save(store: Store, profile: RiskProfile, message: str) -> RiskProfile:
         current = load(store, profile.name)
         new_version = bump(current.version)
     except ProfileNotFound:
-        current, new_version = None, profile.version or "1.0"
+        old = history(store, profile.name)              # of a deleted profile: its runs still load these versions
+        current, new_version = None, bump(old[-1]) if old else profile.version or "1.0"
     if current is not None and current.to_dict()["rules"] == profile.to_dict()["rules"] \
             and current.metrics == profile.metrics and current.cfd == profile.cfd and current.fx == profile.fx:
         return current
@@ -107,6 +112,7 @@ def _save(store: Store, profile: RiskProfile, message: str) -> RiskProfile:
         data["message"] = message
     text = yaml.safe_dump(data, sort_keys=False)
     write_atomic(_file(store, p.name), text)
+    _gone(store, p.name).unlink(missing_ok=True)
     h = _hist(store, p.name)
     h.mkdir(parents=True, exist_ok=True)
     if current is not None and not (h / f"{current.version}.yaml").exists():
@@ -140,6 +146,18 @@ def reset(store: Store, name: str) -> None:
     if not f.is_file():
         raise ProfileNotFound(f"no saved copy of {name!r}")
     f.unlink()
+
+
+def delete(store: Store, name: str) -> None:
+    """Delete a profile. Its history stays: saved runs open with the version they used."""
+    if name == "Normal":
+        raise ParamError("Normal is the default and cannot be deleted")
+    if name not in names(store):
+        raise ProfileNotFound(f"unknown risk profile {name!r}")
+    with locked(_file(store, name)):
+        _file(store, name).unlink(missing_ok=True)
+        if name in BUILTIN_PROFILES:
+            _gone(store, name).touch()
 
 
 def history(store: Store, name: str) -> list[str]:

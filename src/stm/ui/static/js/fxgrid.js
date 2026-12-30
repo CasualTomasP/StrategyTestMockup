@@ -5,14 +5,19 @@
   const $ = (id) => document.getElementById(id);
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const WORDS = { none: "not downloaded", raw: "downloaded, not imported", queued: "queued", busy: "working", ok: "imported",
-                  check: "imported, check", failed: "failed", future: "not available yet" };
-  const GLYPH = { sel: "■", raw: "↓", queued: "·", ok: "✓", check: "!", failed: "×" };
+                  check: "imported, check", part: "partly imported", failed: "failed", future: "not available yet" };
+  const GLYPH = { sel: "■", raw: "↓", queued: "·", ok: "✓", part: "◐", check: "!", failed: "×" };
   const TITLE = { ok: ["Pass", "Looks good"], check: ["Watch", "Check prices"], failed: ["Fail", "Failed"] };
 
+  const CCY = ["USD", "EUR", "GBP", "JPY", "CHF", "AUD", "CAD", "NZD"];
+
   let st = null;                       // /api/data/forex
+  let ccy = "USD";                     // the grid shows this currency against the 7 others
   let tf = "M1", year = null, first = 2020, focus = [1, 1], selected = new Set(), shown = null;
   let job = null;                      // { id, cells, index }
 
+  const pairOf = (other) => (st ? st.pairs.find((p) => p.includes(ccy) && p.includes(other)) : ccy + other);
+  const others = () => CCY.filter((c) => c !== ccy);
   const rows = () => (tf === "M1" ? Array.from({ length: st.year - first + 1 }, (_, i) => ({ y: st.year - i, name: String(st.year - i) }))
     : MONTHS.map((m, i) => ({ y: year, m: i + 1, name: m })));
   const key = (pair, row) => `${pair}:${tf}:${row.y}${tf === "T" ? `-${row.m}` : ""}`;
@@ -31,31 +36,38 @@
   }
 
   /* ---------- the grid: one tab stop, arrows move, Space selects, Enter shows details ---------- */
+  const useDot = (p) => (st && st.rows.some((r) => r.pair === p && r.tf === "M1" && r.status !== "failed")
+    ? `<input type="checkbox" role="switch" class="sw" data-use="${p}" aria-label="Use ${p} in Market"${st.off.includes(p) ? "" : " checked"}>` : "");
+
   function draw() {
-    const g = $("fx-grid");
+    const g = $("fx-grid"), use = (document.activeElement.dataset || {}).use;
     const had = g.contains(document.activeElement);
-    const pairs = st ? st.pairs : ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD"];
+    const pairs = others().map(pairOf);
+    const busy = [...selected, ...(job ? job.cells.slice(job.index) : [])];              // a dot on every currency with picked or running pairs that this view hides
+    $("fx-ccy").querySelectorAll("button").forEach((b) => b.classList.toggle("has", busy.some((k) => k.slice(0, 6).includes(b.dataset.v) && !k.slice(0, 6).includes(ccy))));
     const list = st ? rows() : [2025, 2024, 2023].map((y) => ({ y, name: String(y) }));
     g.setAttribute("aria-label", `Forex data by pair and ${tf === "M1" ? "year" : "month"}`);
     const openKeys = (cells) => cells.filter(([p, r]) => cell(p, r).open).map(([p, r]) => key(p, r));
     const head = (ks, text, full, r, c) => `<button type="button" data-r="${r}" data-c="${c}" data-head="${ks.join(" ")}"
       aria-pressed="${ks.length > 0 && ks.every((k) => selected.has(k))}" aria-label="${full}" title="${full}">${text}</button>`;
     let html = `<div class="fx-row" role="row"><span role="columnheader"></span>${pairs.map((p, i) =>
-      `<span role="columnheader">${head(openKeys(list.map((r) => [p, r])), p.replace("USD", ""), p, 0, i + 1)}</span>`).join("")}</div>`;
+      `<span role="columnheader">${useDot(p)}${head(openKeys(list.map((r) => [p, r])), p.replace(ccy, ""), p, 0, i + 1)}</span>`).join("")}</div>`;
     list.forEach((row, ri) => {
       html += `<div class="fx-row" role="row"><span role="rowheader">${head(openKeys(pairs.map((p) => [p, row])), row.name, tf === "M1" ? row.name : `${row.name} ${row.y}`, ri + 1, 0)}</span>`;
       pairs.forEach((p, ci) => {
-        const c = cell(p, row), k = key(p, row), on = selected.has(k), state = on ? "sel" : c.state;
-        const word = WORDS[c.state] + (on ? ", selected" : "");
+        const c = cell(p, row), k = key(p, row), on = selected.has(k), now = c.files && TITLE[c.state] && c.state !== "failed" ? "part" : c.state, state = on ? "sel" : now;
+        const word = WORDS[now] + (on ? ", selected" : "");
         html += `<span role="gridcell"><button type="button" data-r="${ri + 1}" data-c="${ci + 1}" data-state="${state}" data-pair="${p}" data-row="${ri}"
           aria-label="${cellName(p, row)}, ${word}" title="${cellName(p, row)} · ${word}"${c.state === "future" ? " disabled" : ""}>${GLYPH[state] || ""}</button></span>`;
       });
       html += "</div>";
     });
     g.innerHTML = html;
-    g.querySelectorAll("button").forEach((b) => { b.style.width = "100%"; b.tabIndex = -1; });
+    g.querySelectorAll("button").forEach((b) => { b.style.width = b.previousElementSibling ? "auto" : "100%"; b.tabIndex = -1; });
     const at = g.querySelector(`[data-r="${focus[0]}"][data-c="${focus[1]}"]:not(:disabled)`) || g.querySelector("button:not(:disabled)");
-    if (at) { at.tabIndex = 0; if (had) at.focus({ preventScroll: true }); }
+    if (at) { at.tabIndex = 0; if (had && !use) at.focus({ preventScroll: true }); }
+    const sw = use && g.querySelector(`[data-use="${use}"]`);
+    if (sw) sw.focus({ preventScroll: true });
     foot();
   }
 
@@ -80,7 +92,7 @@
       html += fact("Bars", n(c.rows)) + fact("Duplicates removed", n(c.duplicates)) + fact("Gaps outside weekends", n(c.gaps))
         + fact("Over 5 % off ECB", n(c.over5)) + fact("Outside session", n(c.outside))
         + fact("Median gap to ECB", c.median_ecb === null ? "–" : `${(c.median_ecb * 100).toFixed(2)} %`)
-        + fact(tf === "M1" ? "Spread by hour, estimated" : "Spread by hour", c.spread ? `${c.typical} pips` : "not measured");
+        + fact("Spread by hour", c.spread ? `${c.typical} pips` : "not measured");
       if (c.spread) {
         const max = Math.max(...c.spread) || 1;
         html += `<div class="fx-strip" role="img" aria-label="Typical spread by hour, ${Math.min(...c.spread)} to ${Math.max(...c.spread)} pips">${c.spread.map((v, h) =>
@@ -168,7 +180,6 @@
     selected.forEach((k) => { if (st.cells[k] && !st.cells[k].open) selected.delete(k); });
     $("fx-empty").hidden = !(!st.rows.length && !st.waiting && !job);
     $("fx-quality").disabled = !st.rows.some((r) => r.status !== "failed");
-    $("fx-del-ticks").hidden = !(tf === "T" && st.rows.some((r) => r.tf === "T"));
     $("fx-older").hidden = tf !== "M1" || first <= 2000;
     $("fx-newer").hidden = tf !== "M1" || first >= 2020;
     $("fx-year").hidden = tf !== "T";
@@ -203,13 +214,15 @@
     STM.dialog({
       title: "Forex data quality", wide: true, okOnly: true,
       body: `<div style="max-height:60vh;overflow:auto"><table><thead><tr>${["Status", "Pair", "Period", "Data", "Bars", "Duplicates removed",
-        "Gaps outside weekends", "Over 5 % off ECB", "Outside session", "Median gap to ECB", "Spread, estimated"].map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`,
+        "Gaps outside weekends", "Over 5 % off ECB", "Outside session", "Median gap to ECB", "Spread"].map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`,
     });
     const close = document.querySelector("dialog.dlg [data-cancel]");
     if (close) close.textContent = "Close";
   }
 
   function init() {
+    $("fx-ccy").innerHTML = CCY.map((c) => `<button class="zbtn" type="button" role="radio" data-v="${c}">${c}</button>`).join("");
+    seg($("fx-ccy"), (v) => { ccy = v; shown = null; focus = [1, 1]; draw(); card(null); }).set(ccy);
     seg($("fx-tf"), (v) => { tf = v; selected.clear(); shown = null; focus = [1, 1]; if (st) refresh(); }).set(tf);
     $("fx-year").addEventListener("change", (e) => { year = Number(e.target.value); selected.clear(); draw(); card(null); });
     $("fx-older").addEventListener("click", () => { first = Math.max(2000, first - 5); refresh(); });
@@ -218,14 +231,15 @@
       selected.forEach((k) => { if (Number(k.split(":")[2].slice(0, 4)) < first) selected.delete(k); });      // nothing hidden stays picked
       refresh();
     });
+    $("fx-grid").addEventListener("change", async (e) => {
+      const p = e.target.dataset.use, was = st.off;
+      st.off = e.target.checked ? was.filter((x) => x !== p) : [...was, p];
+      try { await api.put("/api/data/forex", { off: st.off }); }
+      catch (err) { st.off = was; draw(); toast(err.message, true); }
+    });
     $("fx-quality").addEventListener("click", quality);
     $("fx-go").addEventListener("click", start);
     $("fx-cancel").addEventListener("click", () => { if (job) api.del(`/api/jobs/${job.id}`).catch((e) => toast(e.message, true)); });
-    $("fx-del-ticks").addEventListener("click", async () => {
-      if (!await STM.ask({ title: "Delete all tick data?", body: "<div>Bar data stays.</div>", confirmLabel: "Delete", danger: true })) return;
-      try { await api.del("/api/data/fine?asset=forex"); } catch (e) { toast(e.message, true); }
-      refresh();
-    });
     const g = $("fx-grid");
     g.addEventListener("click", (e) => {
       const b = e.target.closest("button");

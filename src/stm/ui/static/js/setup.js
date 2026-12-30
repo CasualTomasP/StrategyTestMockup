@@ -1,4 +1,4 @@
-/* Setup: Database (downloads: stockdata.js, fxgrid.js) | MCP; the Hints switch is wired in tips.js. */
+/* Setup: Database (downloads: stockdata.js, fxgrid.js; saved markets: savedmarkets.js) | MCP; the Hints switch is wired in tips.js. */
 (function () {
   "use strict";
   const { api, toast, fmt, nav } = STM;
@@ -19,7 +19,7 @@
     $("tool-count").textContent = `${st.enabled_count} of ${st.total} on`;
     const tools = $("tools");
     if (!tools.dataset.built || tools.children.length !== st.tools.length) {
-      tools.innerHTML = st.tools.map((t) => `<label class="chip"><input type="checkbox" data-tool="${t.name}"${t.enabled ? " checked" : ""}><span>${t.name}</span></label>`).join("");
+      tools.innerHTML = st.tools.map((t) => `<label class="chip"><input type="checkbox" role="switch" class="sw" data-tool="${t.name}"${t.enabled ? " checked" : ""}><span>${t.name}</span></label>`).join("");
       tools.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => setTools({ [i.checked ? "enable" : "disable"]: [i.dataset.tool] })));
       tools.dataset.built = "1";
     } else {
@@ -58,7 +58,8 @@
     document.addEventListener("mcp-status", (e) => renderMcp(e.detail));
     StockData.init(() => presets, loadPresets);
     FxGrid.init();
-    if (nav.param("data")) StockData.pick(nav.param("data"), Number(nav.param("years")));      // sent by Market: what a build is missing
+    SavedMarkets.init();
+    if (nav.param("data")) StockData.pick(nav.param("data"), Number(nav.param("years")), nav.param("days"));      // sent by Market: what a build is missing
     FxGrid.load();
     try { await loadPresets(); await StockData.load(); } catch (e) { toast(e.message, true); }
   });

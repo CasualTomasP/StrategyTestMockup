@@ -7,8 +7,6 @@
   const $ = (id) => document.getElementById(id);
   const S = { schema: null, profiles: [], name: null, saved: null, work: null, sel: "sizing_method", tab: "rule", instr: null, ghost: null, cap: 10000, run: null, blocked: [] };
   let instr = null;                                       // Shares | Shares CFD | Forex: the rows below are the ones that apply to it
-  let builtin = null;                                     // the segmented switch of the built-in profiles
-  const BUILTIN = ["Conservative", "Normal", "Aggressive"];
 
   // group -> [name on this screen, column, drawing]
   const GROUPS = { sizing: ["Sizing", 0, 0], per_trade: ["Per trade", 0, 0], portfolio: ["Open trades", 0, 1], loss_limits: ["Losing streaks", 1, 2], execution: ["Costs", 1, 3], volatility: ["Volatility", 1, 0] };
@@ -52,12 +50,8 @@
   }
 
   function renderProfiles() {
-    const mine = S.profiles.filter((p) => !BUILTIN.includes(p.name)), own = mine.some((p) => p.name === S.name);
-    $("builtin").innerHTML = BUILTIN.map((n) => `<button type="button" class="zbtn" role="radio" data-v="${n}">${n}</button>`).join("");
-    builtin.set(S.name);
-    if (own) $("builtin").firstElementChild.tabIndex = 0;       // nothing checked: keep the group reachable by keyboard
-    $("mine").hidden = !mine.length;
-    $("mine").innerHTML = `<option value="" disabled${own ? "" : " selected"}>My profiles</option>` + mine.map((p) => `<option${p.name === S.name ? " selected" : ""}>${fmt.esc(p.name)}</option>`).join("");
+    $("mine").innerHTML = S.profiles.map((p) => `<option value="${fmt.esc(p.name)}"${p.name === S.name ? " selected" : ""}>${fmt.esc(p.name)}${p.name === "Normal" ? " (default)" : ""}</option>`).join("");
+    $("del").disabled = S.name === "Normal";
   }
 
   async function switchTo(name) {
@@ -103,10 +97,10 @@
   function renderHeader() {
     const c = conf(S.work), bad = tiersBroken(c), n = changed();
     $("subtitle").textContent = bad ? "Drawdown tiers: each level must be deeper than the one before"
-      : `@${S.saved.version}, ${S.schema.rules.filter((r) => c.on[r.key]).length} of ${S.schema.rules.length} rules on${n ? `, ${n} changed` : ""}`;
+      : n ? `${n} changed` : "";
+    $("subtitle").title = bad ? $("subtitle").textContent : "";      // cut off when the bar is full
     $("subtitle").classList.toggle("neg", bad);
-    $("subtitle").title = S.saved.history && S.saved.history.length ? "Versions: " + S.saved.history.join(", ") : "";
-    $("save").disabled = $("apply").disabled = bad;
+    $("save").disabled = bad;
   }
 
   /* ---------- grid ---------- */
@@ -142,26 +136,32 @@
   /* ---------- dock: the picked rule, costs, metrics, blocked trades ---------- */
   function field(r, p) {
     const at = `data-rule="${r.key}" data-p="${p.name}"`, [label, from, to, step, unit] = FIELDS[`${r.key}.${p.name}`] || [p.label || p.name];
-    const v = bag(r.key, p.name)[p.name], aria = `aria-label="${fmt.esc(`${r.label}: ${label}`)}"`, name = `<span class="fl">${fmt.esc(label)}</span>`;
+    const v = bag(r.key, p.name)[p.name], aria = `aria-label="${fmt.esc(`${r.label}: ${label}`)}"`, name = `<span class="fl">${fmt.esc(label)}${unit ? ` [${unit}]` : ""}</span>`;
     if (p.type === "choice") {
-      return `<div class="rf wide">${name}<div class="row seg bar" role="radiogroup" ${at} ${aria}>${p.options.map((o) =>
+      return `<div class="rf wide"><div class="row seg bar" role="radiogroup" ${at} ${aria}>${p.options.map((o) =>
         `<button type="button" class="zbtn" role="radio" data-v="${o}">${fmt.esc(CHOICES[o] || o)}</button>`).join("")}</div></div>`;
     }
     if (p.type === "swap") return `<label class="rf wide">${name}<input class="fld grow1" data-swap="1" ${at} ${aria} placeholder="EURUSD=-5.2, USDJPY=1" value="${fmt.esc(swapText(v))}"></label>`;
-    if (p.type === "bool") return `<label class="rf">${name}<input type="checkbox" role="switch" class="sw" ${at}${v ? " checked" : ""}></label>`;
-    return `<div class="rf">${name}${step ? `<input type="range" class="rng" ${at} ${aria} min="${from}" max="${to}" step="${step}">` : ""}
-      <input class="fld num" inputmode="decimal" ${at} ${aria}><span class="unit">${unit || ""}</span></div>`;
+    if (p.type === "bool") return `<label class="rf"><input type="checkbox" role="switch" class="sw" ${at}${v ? " checked" : ""}>${name}</label>`;
+    return `<div class="rf${step ? " pill" : ""}">${step ? `<input type="range" class="rng" ${at} ${aria} min="${from}" max="${to}" step="${step}">` : ""}${name}
+      <input class="fld num" inputmode="decimal" ${at} ${aria}></div>`;
   }
 
   const swapText = (v) => Object.entries(v).map(([a, b]) => `${a}=${b}`).join(", ");
 
-  function renderDock() {
+  /* the blocked trades are one of the metrics: switched off there, their tab is gone too */
+  function renderTabs() {
     const n = S.blocked.filter((r) => r.action === "blocked").length;
-    $("tabs").innerHTML = Object.entries(TABS).map(([k, l]) => `<button type="button" class="zbtn" data-tab="${k}" data-tip="${fmt.esc(TAB_HINT[k])}" aria-pressed="${k === S.tab}">${l}${k === "blocked" && S.run ? ` ${n}` : ""}</button>`).join("") +
-      `<span class="sub">${{ rule: S.instr === "fx" ? "Used on every forex market" : "", metrics: "Shown in backtest results", blocked: S.run ? `Run ${fmt.esc(S.run)}` : "" }[S.tab] || ""}</span>`;
+    $("tabs").innerHTML = Object.entries(TABS).filter(([k]) => k !== "blocked" || S.work.metrics.blocked).map(([k, l]) => `<button type="button" class="zbtn" data-tab="${k}" data-tip="${fmt.esc(TAB_HINT[k])}" aria-pressed="${k === S.tab}">${l}${k === "blocked" && S.run ? ` ${n}` : ""}</button>`).join("") +
+      `<span class="sub">${{ metrics: "Shown in backtest results", blocked: S.run ? `Run ${fmt.esc(S.run)}` : "" }[S.tab] || ""}</span>`;
+  }
+
+  function renderDock() {
+    if (S.tab === "blocked" && !S.work.metrics.blocked) S.tab = "rule";
+    renderTabs();
     const box = $("dock"), r = ruleOf(S.sel);
     if (S.tab === "rule") {
-      box.innerHTML = `<div class="row dockhead"><h2>${fmt.esc(r.label)}</h2><span class="sub" id="rule-state"></span></div><div class="fields">${r.params.filter((p) => p.name in bag(r.key) || p.name !== "commission_per_lot").map((p) => field(r, p)).join("")}</div>`;
+      box.innerHTML = `<div class="row dockhead"><h2>${fmt.esc(r.label)}</h2><span class="sub" id="rule-state"></span></div><div class="fields one">${r.params.filter((p) => p.name in bag(r.key) || p.name !== "commission_per_lot").map((p) => field(r, p)).join("")}</div>`;
       box.querySelectorAll("[role=radiogroup]").forEach((g) => { g.stm = seg(g, (v) => setParam(g.dataset.p, v)); });
     } else if (S.tab === "metrics") {
       box.innerHTML = `<div class="fields">${S.schema.metrics.map((m) => `<label class="rf" data-tip="${fmt.esc(m.hint)}"><input type="checkbox" role="switch" class="sw" data-metric="${m.key}"${S.work.metrics[m.key] ? " checked" : ""}>${fmt.esc(m.label)}</label>`).join("")}</div>`;
@@ -174,10 +174,10 @@
     if (S.tab !== "rule") return;
     const c = conf(S.work), r = ruleOf(S.sel), on = c.on[r.key], bad = tiersBroken(c);
     const live = on || (r.key === "kelly" && c.v.sizing_method.method === "fractional_kelly");         // the engine reads these also when the rule is off
-    $("rule-state").textContent = r.kind ? "" : r.always_on ? "Always on" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
+    $("rule-state").textContent = bad && r.key === "drawdown_tiers" ? "Each level must be deeper than the one before" : r.kind || r.always_on ? "" : live ? (r.params.length ? "" : "On: a gap past your stop fills at the open price") : "Off. Switch it on in the list to use it.";
     $("dock").querySelectorAll("[data-p]").forEach((el) => {
       const p = el.dataset.p, v = p === "method" ? method(c) : bag(r.key, p)[p];
-      el.closest(".rf").classList.toggle("off", !live || unused(c, r.key, p));
+      el.closest(".rf").hidden = !live || (unused(c, r.key, p) && !(r.key === "fx_commission" && p !== "commission_per_lot"));      // an older per lot profile needs the bps fields to switch
       el.closest(".rf").classList.toggle("bad", bad && ["tier1_dd", "tier2_dd", "kill_dd"].includes(p));
       if (el.stm) { el.stm.set(v); el.querySelectorAll("button").forEach((b) => { b.disabled = !live; }); return; }
       el.disabled = !live;
@@ -274,7 +274,7 @@
     dock.addEventListener("change", (e) => {
       const el = e.target;
       if (el.dataset.swap) editSwap(el);
-      else if (el.dataset.metric) { S.work.metrics[el.dataset.metric] = el.checked; renderHeader(); }
+      else if (el.dataset.metric) { S.work.metrics[el.dataset.metric] = el.checked; renderHeader(); renderTabs(); }
       else if (el.type === "checkbox") setParam(el.dataset.p, el.checked);
       else if (el.dataset.p && el.type !== "range") editNumber(el);
     });
@@ -315,13 +315,19 @@
     if (ok) await loadProfiles(name);
   }
 
+  async function remove() {
+    const ok = await STM.ask({ title: `Delete ${S.name}?`, body: "<div>Runs made with it are kept.</div>", confirmLabel: "Delete", danger: true,
+      onConfirm: async () => { await api.del(`/api/risk/profiles/${encodeURIComponent(S.name)}`); return true; } });
+    if (ok) await loadProfiles("Normal");
+  }
+
   /* the run of the link, else the newest saved one */
   async function loadBlocked(runId) {
     if (!runId) { const runs = await api.get("/api/runs"); if (!runs.length) return; runId = runs[runs.length - 1].run_id; }
     S.blocked = await api.get(`/api/runs/${encodeURIComponent(runId)}/blocked`);
     S.run = runId;
     if (S.tab === "blocked") renderDock();
-    else $("tabs").querySelector('[data-tab="blocked"]').textContent = `Blocked ${S.blocked.filter((r) => r.action === "blocked").length}`;      // no rebuild: it would drop focus
+    else if (S.work.metrics.blocked) $("tabs").querySelector('[data-tab="blocked"]').textContent = `Blocked ${S.blocked.filter((r) => r.action === "blocked").length}`;      // no rebuild: it would drop focus
   }
 
   function blockedHtml() {
@@ -338,20 +344,15 @@
   }
 
   document.addEventListener("DOMContentLoaded", async () => {
-    builtin = seg($("builtin"), (v) => switchTo(v).catch((e) => toast(e.message, true)));
     $("mine").addEventListener("change", () => switchTo($("mine").value).catch((e) => toast(e.message, true)));
     instr = seg($("instr"), setInstr);
     wire();
     try { await init(); } catch (e) { toast(e.message, true); }
     $("save").addEventListener("click", () => busy($("save"), save).then(renderHeader, () => {}));
     $("reset").addEventListener("click", revert);
-    $("apply").addEventListener("click", () => busy($("apply"), async () => {
-      if (isModified()) await save();
-      nav.remember("profile", S.name);
-      nav.go("backtest", { profile: S.name, run: "1" });       // re-run the current backtest with this profile
-    }));
     $("new").addEventListener("click", () => newProfile().catch((e) => toast(e.message, true)));
     $("dup").addEventListener("click", () => duplicate().catch((e) => toast(e.message, true)));
+    $("del").addEventListener("click", () => remove().catch((e) => toast(e.message, true)));
     window.addEventListener("beforeunload", (e) => { if (isModified()) e.preventDefault(); });
   });
 })();

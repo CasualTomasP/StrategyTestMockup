@@ -114,6 +114,15 @@ def duplicate(name: str, body: NameIn, s: AppState = Depends(state)):
     return {"label": p.label}
 
 
+@router.delete("/profiles/{name}")
+@guard
+def delete(name: str, s: AppState = Depends(state)):
+    from stm.engine.risk import store as rstore
+    rstore.delete(s.store, name)
+    s.store.log_activity(f"Deleted risk profile {name}", source="user")
+    return {"deleted": name}
+
+
 @router.post("/profiles/{name}/reset")
 @guard
 def reset(name: str, s: AppState = Depends(state)):

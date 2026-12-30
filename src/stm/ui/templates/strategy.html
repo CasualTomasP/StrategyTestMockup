@@ -17,7 +17,6 @@
       <button class="btn2" type="button" id="saveas" hidden>Save as</button>
       <button class="btn2" type="button" id="validate">Validate</button>
       <button class="btn2" type="button" id="probe">Lookahead probe</button>
-      <a id="to-backtest" href="/backtest" style="display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:6px;background:var(--text);color:var(--bg);font-size:12px;font-weight:600;text-decoration:none">Backtest</a>
     </div>
   </div>
   <div class="editor-col" style="flex:1;min-height:0;display:flex;flex-direction:column">
@@ -33,12 +32,11 @@
 </main>
 <aside class="side right" style="padding:16px 18px;gap:14px">
   <div class="section-title">Export</div>
-  <div><label class="lbl" for="fmt">Format</label><select id="fmt" class="fld"><option value="zip">Python package (.zip), for Perun</option><option value="bundle">Strategy bundle (.stm.json)</option></select></div>
   <div><label class="lbl" for="tfx">Bot timeframe</label><select id="tfx" class="fld" title="Bar size the bot will run on; sets periods_per_year in the manifest"><option value="">Latest run (else 1Day)</option><option>1Day</option><option>1Hour</option><option>15Min</option><option>5Min</option><option>1Min</option></select></div>
   <div><label class="lbl" for="freeze">Freeze as</label><select id="freeze" class="fld"></select></div>
-  <label for="inclrisk" class="chk"><input id="inclrisk" type="checkbox" checked>Include risk layer &amp; sizing</label>
-  <label for="inclrep" class="chk"><input id="inclrep" type="checkbox" checked>Attach latest robustness report</label>
-  <label for="incllog" class="chk"><input id="incllog" type="checkbox">Include run log</label>
+  <label for="inclrisk" class="chk"><input id="inclrisk" type="checkbox" role="switch" class="sw" checked>Include risk layer &amp; sizing</label>
+  <label for="inclrep" class="chk"><input id="inclrep" type="checkbox" role="switch" class="sw" checked>Attach latest robustness report</label>
+  <label for="incllog" class="chk"><input id="incllog" type="checkbox" role="switch" class="sw">Include run log</label>
   <button class="btn2" type="button" id="export" style="height:36px">Export</button>
 </aside>
 {% endblock %}

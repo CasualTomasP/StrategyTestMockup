@@ -63,30 +63,23 @@ class ChartSeries:
         else:
             self.lab = None
 
-    def sizes(self) -> list[dict]:
-        """Candle sizes this series can show: not finer than its bars, intraday ones whole multiples of them;
-        each with the bars one candle covers (about)."""
+    def sizes(self) -> list[str]:
+        """Candle sizes this series can show: not finer than its bars, intraday ones whole multiples of them."""
         native = _NATIVE_MIN[self.timeframe]
         out = []
-        for name, minutes, per_day in CANDLE_LADDER:
-            if minutes:
-                if self.timeframe == "1Day" or minutes < native or minutes % native:
-                    continue
-                bars = minutes / native
-            else:
-                bars = per_day * self.bars_per_day
-            out.append({"size": name, "bars": float(bars)})
+        for name, minutes, _ in CANDLE_LADDER:
+            if minutes and (self.timeframe == "1Day" or minutes < native or minutes % native):
+                continue
+            out.append(name)
         return out
 
-    def candle_size(self, start: int, end: int, max_candles: int, prefer: str | None = None) -> str:
-        """The finest candle size (not finer than the bars, nor than `prefer`) that fits max_candles in
-        [start, end): a chosen size steps up by itself when the window is too long for it."""
-        allowed = [s["size"] for s in self.sizes()]
+    def candle_size(self, start: int, end: int, max_candles: int) -> str:
+        """The finest candle size (not finer than the bars) that fits max_candles in [start, end)."""
+        allowed = self.sizes()
         native = _NATIVE_MIN[self.timeframe]
         days = int(self.codes[end - 1] - self.codes[start]) + 1
-        floor = allowed.index(prefer) if prefer in allowed else 0
         for name, minutes, per_day in CANDLE_LADDER:
-            if name not in allowed or allowed.index(name) < floor:
+            if name not in allowed:
                 continue
             est = (end - start) * native / minutes if minutes else days / per_day
             if est <= max_candles:
@@ -108,7 +101,7 @@ class ChartSeries:
         return np.asarray(ts.year)
 
     def window(self, start: int | None = None, end: int | None = None,
-               max_candles: int = CHART_MAX_CANDLES, size: str | None = None) -> dict:
+               max_candles: int = CHART_MAX_CANDLES) -> dict:
         """Candles for bars [start, end) at the finest calendar candle size that fits, each with the bar range
         it covers (a, b), its true regime (majority; any crash day wins) and fast / slow MA at its close; the
         regime strip of the window."""
@@ -118,8 +111,7 @@ class ChartSeries:
         start = 0 if start is None else int(min(max(start, 0), n - 1))
         end = n if end is None else int(min(max(end, start + 1), n))
         max_candles = int(min(max(max_candles, 10), 1000))
-        prefer = size
-        size = self.candle_size(start, end, max_candles, prefer)
+        size = self.candle_size(start, end, max_candles)
         keys = self._keys(size, start, end)
         cut = np.flatnonzero(keys[1:] != keys[:-1]) + 1
         a = np.concatenate(([0], cut)) + start
@@ -144,7 +136,7 @@ class ChartSeries:
                 v = m[bi - 1]
                 row[k] = float(v) if np.isfinite(v) else None
             out.append(row)
-        res = {"candles": out, "start": start, "end": end, "bars": n, "size": size, "sizes": self.sizes(),
+        res = {"candles": out, "start": start, "end": end, "bars": n, "size": size,
                "bars_per_day": self.bars_per_day, "ma_info": self.ma_info, "timeframe": self.timeframe,
                "first": self.ts[start].strftime("%Y-%m-%d"), "last": self.ts[end - 1].strftime("%Y-%m-%d")}
         if self.lab is not None:

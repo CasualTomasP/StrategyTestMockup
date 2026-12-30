@@ -33,7 +33,7 @@
 
   async function loadProfiles() {
     const ps = await api.get("/api/risk/profiles");
-    $("rprof").innerHTML = ps.map((p) => `<option value="${fmt.esc(p.name)}">${fmt.esc(p.name)} @${fmt.esc(p.version)}${p.instrument === "cfd" ? " · CFD" : ""}</option>`).join("");
+    $("rprof").innerHTML = ps.map((p) => `<option value="${fmt.esc(p.name)}">${fmt.esc(p.name)}${p.instrument === "cfd" ? " · CFD" : ""}</option>`).join("");
     const want = nav.param("profile") || nav.recall("profile", "Normal");
     if (ps.some((p) => p.name === want)) $("rprof").value = want;
   }
@@ -101,7 +101,7 @@
       const id = "p_" + fmt.esc(p.name);
       const wrap = document.createElement("div");
       if (p.type === "bool") {
-        wrap.innerHTML = `<label class="chk" for="${id}"><input id="${id}" data-param="${fmt.esc(p.name)}" type="checkbox"${v ? " checked" : ""}>${fmt.esc(p.label || p.name)}</label>`;
+        wrap.innerHTML = `<label class="chk" for="${id}"><input id="${id}" data-param="${fmt.esc(p.name)}" type="checkbox" role="switch" class="sw"${v ? " checked" : ""}>${fmt.esc(p.label || p.name)}</label>`;
       } else if (p.type === "choice") {
         wrap.innerHTML = `<label class="lbl" for="${id}">${fmt.esc(p.label || p.name)}</label><select id="${id}" data-param="${fmt.esc(p.name)}" class="fld">` +
           p.options.map((o) => `<option${String(o) === String(v) ? " selected" : ""}>${fmt.esc(o)}</option>`).join("") + `</select>`;
@@ -109,8 +109,12 @@
         const step = p.step || (p.type === "int" ? 1 : niceStep(p.min, p.max));
         const min = p.min !== null && p.min !== undefined ? p.min : 0;
         const max = p.max !== null && p.max !== undefined ? p.max : Math.max(1, v * 3);
-        wrap.innerHTML = `<div class="ctl-head"><label class="lbl" for="${id}">${fmt.esc(p.label || p.name)}</label><span class="num val" id="${id}_v"></span></div>
-          <input id="${id}" data-param="${fmt.esc(p.name)}" data-type="${p.type}" type="range" class="rng" min="${min}" max="${max}" step="${step}" value="${v}">`;
+        wrap.className = "pill";
+        wrap.innerHTML = `<input id="${id}" data-param="${fmt.esc(p.name)}" data-type="${p.type}" type="range" class="rng" min="${min}" max="${max}" step="${step}" value="${v}">
+          <label class="fl" for="${id}">${fmt.esc(p.label || p.name)}</label><input class="fld num" inputmode="decimal" id="${id}_v" aria-label="${fmt.esc(p.label || p.name)} value">`;
+        const el = wrap.firstElementChild;
+        el.addEventListener("pointerdown", () => { el.step = step; });      // a typed value may have freed the step
+        wrap.lastElementChild.addEventListener("change", (e) => typeValue(el, p, e.target));
       }
       wrap.title = p.help || fallbackHelp(p);
       box.appendChild(wrap);
@@ -123,6 +127,14 @@
       el.addEventListener("change", () => { markModified(); scheduleLive(); });
     });
     markModified();
+  }
+
+  /* a typed value: only the strategy's own limits apply, the slider widens to it */
+  function typeValue(el, p, box) {
+    const v = p.type === "int" ? Math.round(Number(box.value)) : Number(box.value), lo = p.min ?? -Infinity, hi = p.max ?? Infinity;
+    if (box.value.trim() === "" || !Number.isFinite(v) || v < lo || v > hi) { toast(`${p.label || p.name}: must be a number${lo > -Infinity ? ` from ${lo}` : ""}${hi < Infinity ? ` up to ${hi}` : ""}`, true); showVal(el); return; }
+    setRange(el, v);
+    el.dispatchEvent(new Event("input"));
   }
 
   /* set a slider without letting its step or bounds change the value */
@@ -149,9 +161,8 @@
   function showVal(el) {
     if (el.type !== "range") return;
     const out = document.getElementById(el.id + "_v");
-    if (out) out.textContent = el.dataset.type === "int" ? String(parseInt(el.value, 10)) : trimNum(parseFloat(el.value));
+    if (out) out.value = String(el.dataset.type === "int" ? parseInt(el.value, 10) : parseFloat(el.value));
   }
-  function trimNum(x) { return Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2).replace(/0$/, ""); }
 
   function paramValues() {
     const out = {};
@@ -187,8 +198,9 @@
     if (restored) restored.own = own;
     const n = own ? Object.entries(own.overrides).map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`) : [];
     if (own && own.instrument !== "fx" && own.instrument !== S.profile.instrument) n.push(own.instrument === "cfd" ? "as CFD" : "as shares");
-    $("risk-link").textContent = n.length ? "Own values of this run ›" : `${S.profile.rules_on} of ${S.profile.rules_total} rules on ›`;
-    $("risk-link").dataset.tip = n.length ? `This run changed the profile: ${n.join(", ")}. Reset goes back to the profile.` : "Open the rules of this profile: sizing, limits, costs, Shares or CFD.";
+    $("risk-link").hidden = !n.length;
+    $("risk-link").textContent = "Own values of this run ›";
+    $("risk-link").dataset.tip = `This run changed the profile: ${n.join(", ")}. Reset goes back to the profile.`;
   }
 
   async function savePreset() {
@@ -321,7 +333,7 @@
       b.textContent = b.textContent.replace(/ [▲▼]$/, "") + (on ? (sort.dir > 0 ? " ▲" : " ▼") : "");
     });
     const action = !none ? "" : none.code === "intraday" ? ` <button type="button" class="linkbtn" data-act="market">Pick a market</button>`
-      : none.code === "blocked" && S.shown.run_id ? ` <a href="/robustness/risk?run=${S.shown.run_id}">See blocked</a>` : "";
+      : none.code === "blocked" && S.shown.run_id && ((S.shown.summary.risk_metrics || {}).shown || {}).blocked !== false ? ` <a href="/robustness/risk?run=${S.shown.run_id}">See blocked</a>` : "";
     const short = ((S.shown.summary.market || {}).regimes || {}).too_short;       // under 60 days no regime is known
     const state = (g) => (short || !g ? "–" : `<span class="sq" style="background:${SVGCharts.REGIME[g] || "#3f3f46"}"></span>${fmt.esc(g[0].toUpperCase() + g.slice(1))}`);
     const inR = (v, text) => (v === null ? `<span data-tip="No R: this trade had no stop, so its risk is unknown.">–</span>` : text(v));
@@ -609,7 +621,6 @@
     $("pin").addEventListener("click", pin);
     $("save-preset").addEventListener("click", () => savePreset().catch((e) => toast(e.message, true)));
     if (nav.param("restore")) restore(nav.param("restore")).catch((e) => toast(e.message, true));
-    else if (nav.param("run") === "1") run(true);
     else showLatest().catch(() => {});
   });
 
