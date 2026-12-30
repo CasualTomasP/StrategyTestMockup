@@ -244,13 +244,15 @@
     $("cancel").disabled = false;
     $("vault").disabled = on;
     editState();
-    if (on) { $("prog").querySelector(".progress > div").style.width = "0"; $("prog-msg").textContent = "Starting..."; lastMsg = ""; }
+    $("prog").firstElementChild.style.width = "0";
+    $("prog-msg").textContent = on ? "Starting..." : "";
+    if (on) lastMsg = "";
   }
 
   function onProgress(j) {
     jobId = j.id;
     lastMsg = j.message || "";
-    $("prog").querySelector(".progress > div").style.width = (j.progress * 100).toFixed(0) + "%";
+    $("prog").firstElementChild.style.width = (j.progress * 100).toFixed(0) + "%";
     $("prog-msg").textContent = j.status === "queued" ? "Waiting for a free slot" : lastMsg || "running ...";
   }
 

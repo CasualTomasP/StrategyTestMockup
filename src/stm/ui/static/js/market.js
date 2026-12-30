@@ -572,9 +572,13 @@
     err.hidden = true;
     bar.hidden = false;
     $("gen").textContent = "Building...";
+    $("gen-msg").textContent = "Starting...";
     await busy($("gen"), async () => {
       try {
-        const res = await runJob("/api/markets", body, (j) => { bar.firstElementChild.style.width = (j.progress * 100) + "%"; });
+        const res = await runJob("/api/markets", body, (j) => {
+          bar.firstElementChild.style.width = (j.progress * 100) + "%";
+          $("gen-msg").textContent = j.status === "queued" ? "Waiting for a free slot" : j.message || "Building...";
+        });
         toast("Market built.");
         if (!seedTyped) newSeed();
         await openMarket(res.market_id);
@@ -584,7 +588,7 @@
         toast(`Could not build: ${e.message}.`, true);
         throw e;
       }
-    }).catch(() => {}).finally(() => { bar.hidden = true; bar.firstElementChild.style.width = "0"; genState(); });
+    }).catch(() => {}).finally(() => { bar.hidden = true; $("gen-msg").textContent = ""; bar.firstElementChild.style.width = "0"; genState(); });
   }
 
   let seg_asset, seg_src;

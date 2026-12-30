@@ -181,7 +181,6 @@ h1.screen { margin: 0; font-size: 17px; font-weight: 600; }
 .scroll-y { overflow-y: auto; }
 .scroll-x { overflow-x: auto; }
 textarea.fld { height: auto; padding: 8px 10px; resize: vertical; }
-.progress-box { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
 
 /* code editor (Strategy screen) */
 .editor-tabs { display: flex; gap: 2px; }
@@ -308,7 +307,7 @@ textarea.fld { height: auto; padding: 8px 10px; resize: vertical; }
 .facts > * { display: flex; justify-content: space-between; gap: 8px; min-height: 24px; align-items: center; border-top: 1px solid var(--row); color: var(--muted); text-decoration: none; white-space: nowrap; }
 .facts b { color: var(--text); font-weight: 500; } .facts b.warn { color: var(--warning); }
 .facts a:hover { color: var(--text); }
-#run-prog { position: absolute; z-index: 4; left: 0; right: 0; top: 43px; border-radius: 0; }
+.bench > .progress { position: absolute; z-index: 4; left: 0; right: 0; top: 43px; border-radius: 0; }
 
 /* layout guards */
 [hidden] { display: none !important; }

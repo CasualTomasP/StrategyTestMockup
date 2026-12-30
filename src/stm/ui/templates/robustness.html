@@ -1,16 +1,17 @@
 {% extends "shell.html" %}
 {% block title %}Robustness{% endblock %}
+{% block status %}<span class="num" id="prog-msg" aria-live="polite"></span>{% endblock %}
 {% block body %}
 <div class="bench">
   <header class="topbar">
     <h1>Robustness</h1>
     <span class="grow1"></span>
-    <div class="progress-box" id="prog" style="width:240px" hidden><div class="progress" role="progressbar" aria-label="Robustness progress"><div></div></div><span id="prog-msg" aria-live="polite"></span></div>
     <button class="btn2" type="button" id="batch-btn" aria-pressed="false">Batch results</button>
     <button class="btn2" type="button" id="vault">Final verdict on vault</button>
     <button class="btn2" type="button" id="cancel" hidden>Cancel</button>
     <button class="btn" type="button" id="run" style="min-width:110px">Run tests</button>
   </header>
+  <div class="progress" id="prog" role="progressbar" aria-label="Robustness progress" hidden><div></div></div>
   <div class="work">
 <aside class="side">
   <div><label class="lbl" for="rs">Strategy</label><select id="rs" class="fld"></select></div>

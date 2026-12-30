@@ -113,7 +113,7 @@
       ["#score .Pass, #score .Watch, #score .Fail", { Pass: "The test found no problem.", Watch: "Borderline. Look at the result before you trust it.", Fail: "The test found a real weakness." }],
       ["#score .k", "The test could not run. The result says why."],
       ["#rb-meta", "Saved result: its id, date and how many backtests it took."], ["#reason", "The main reason for the verdict."], ["#tested", "The strategy version and setup this verdict belongs to."],
-      ["#prog", "Tests are running. You can leave this screen."],
+      ["#prog, #prog-msg", "Tests are running. You can leave this screen."],
       ["#counts", "Number of tests passed, on watch and failed."], ["#verdict", "Pass, Watch or Fail overall."],
       ["th", { Strategy: "Strategy tested in this row.", Parameters: "Parameter values that differ from the defaults.", Trades: "Closed trades in the development period.",
         "Dev CAGR": "Yearly growth in the development period, the data used for tuning.", "Dev max DD": "Largest fall from a peak in the development period.",
